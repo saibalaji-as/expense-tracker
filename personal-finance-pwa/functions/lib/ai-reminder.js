@@ -32,11 +32,19 @@ exports.parseVoiceReminder = (0, https_1.onRequest)({ cors: true, secrets: ['GRO
         return;
     }
     if (!userApiKey) {
+        let uid;
         try {
-            await (0, auth_1.requireFirebaseUid)(req);
+            uid = await (0, auth_1.requireFirebaseUid)(req);
         }
         catch {
             res.status(401).json({ error: 'Unauthorized: sign in to use hosted AI reminder parsing.' });
+            return;
+        }
+        try {
+            await (0, auth_1.requireProTier)(uid);
+        }
+        catch {
+            res.status(403).json({ error: 'Pro subscription required for hosted AI reminder parsing.' });
             return;
         }
     }
