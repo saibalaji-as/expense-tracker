@@ -34,6 +34,7 @@ Angular PWA in `personal-finance-pwa/` (Capacitor for Android, native Android wi
 - Unit tests: `cd personal-finance-pwa && npx ng test --watch=false`
 - Build: `cd personal-finance-pwa && npm run build`
 - Functions build: `cd personal-finance-pwa/functions && npm run build`
+- Functions unit tests (Vitest, config lives in the app folder): `cd personal-finance-pwa && npx vitest run functions/src`
 - Firestore rules tests (need the Firebase emulator): `cd personal-finance-pwa && npm run test:rules`
 - E2E (Playwright): `cd personal-finance-pwa && npx playwright test`
 
