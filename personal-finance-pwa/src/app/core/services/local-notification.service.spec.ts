@@ -7,11 +7,18 @@ import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 
 // Mock Capacitor and LocalNotifications at module level
-vi.mock('@capacitor/core', () => ({
-  Capacitor: {
-    isNativePlatform: vi.fn()
-  }
-}));
+// Keep the real module (registerPlugin etc.) and only stub isNativePlatform. A whole-module
+// stub leaked into other spec files in the shared Angular test run and broke registerPlugin.
+vi.mock('@capacitor/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@capacitor/core')>();
+  return {
+    ...actual,
+    Capacitor: {
+      ...actual.Capacitor,
+      isNativePlatform: vi.fn()
+    }
+  };
+});
 
 vi.mock('@capacitor/local-notifications', () => ({
   LocalNotifications: {
