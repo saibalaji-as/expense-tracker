@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "departments": ["product", "engineering"],
+  "packs": [],
+  "project_agents": [],
+  "lead_bash_allow": [
+    "npx ng test",
+    "npx ng build",
+    "graphify query",
+    "graphify explain",
+    "graphify path",
+    "graphify affected"
+  ],
+  "gemini": {
+    "daily_soft_limit_tokens": 2000000
+  }
+}
