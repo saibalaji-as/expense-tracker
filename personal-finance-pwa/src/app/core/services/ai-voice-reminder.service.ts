@@ -16,6 +16,8 @@ export interface VoiceReminderAttempt {
   reminder: VoiceReminderResult | null;
   fallbackReason: string | null;
   transcript: string;
+  /** The hosted endpoint answered 403, its Pro-tier gate. */
+  proRequired?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -59,7 +61,12 @@ export class AiVoiceReminderService {
       if (!response.ok) {
         const detail = await response.text();
         console.info('[AiVoiceReminderService] AI reminder parsing failed:', response.status, detail);
-        return { reminder: null, fallbackReason: `AI reminder parsing failed (HTTP ${response.status}).`, transcript };
+        return {
+          reminder: null,
+          fallbackReason: `AI reminder parsing failed (HTTP ${response.status}).`,
+          transcript,
+          proRequired: isHosted && response.status === 403,
+        };
       }
 
       const result = await response.json() as { reminder: VoiceReminderResult };

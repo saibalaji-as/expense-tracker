@@ -663,6 +663,8 @@
   "reminders.form.voice.parsing": "Parsing…",
   "reminders.form.voice.fallback": "AI couldn't parse the reminder. Form is prefilled with your transcript.",
   "reminders.form.voice.ambiguous": "I'm not sure what you meant. Please clarify or fill the form.",
+  "reminders.form.voice.proRequiredTitle": "AI voice reminders are a Pro feature",
+  "reminders.form.voice.proRequiredDetail": "Your words are added as the title. Upgrade to Pro to let AI fill in reminder details.",
   "reminders.feedback.created": "Reminder created",
   "reminders.feedback.updated": "Reminder updated",
   "reminders.feedback.completed": "Reminder marked complete",

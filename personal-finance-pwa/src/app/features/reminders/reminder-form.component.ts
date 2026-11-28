@@ -421,7 +421,14 @@ export class ReminderFormComponent implements OnInit {
       const attempt = await this.aiVoiceReminder.parse(transcript);
 
       if (!attempt.reminder) {
-        this.feedback.info(this.i18n.t('reminders.form.voice.fallback'), attempt.fallbackReason ?? '');
+        if (attempt.proRequired && !this.isPro()) {
+          this.feedback.info(
+            this.i18n.t('reminders.form.voice.proRequiredTitle'),
+            this.i18n.t('reminders.form.voice.proRequiredDetail')
+          );
+        } else {
+          this.feedback.info(this.i18n.t('reminders.form.voice.fallback'), attempt.fallbackReason ?? '');
+        }
         this.form.patchValue({ title: transcript });
         return;
       }
