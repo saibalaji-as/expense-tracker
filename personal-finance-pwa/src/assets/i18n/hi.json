@@ -663,6 +663,8 @@
   "reminders.form.voice.parsing": "विश्लेषण हो रहा है…",
   "reminders.form.voice.fallback": "AI रिमाइंडर नहीं समझ पाया। ट्रांसक्रिप्ट भर दिया गया है।",
   "reminders.form.voice.ambiguous": "स्पष्ट नहीं हुआ। कृपया फॉर्म भरें।",
+  "reminders.form.voice.proRequiredTitle": "AI वॉयस रिमाइंडर Pro सुविधा है",
+  "reminders.form.voice.proRequiredDetail": "आपके बोले शब्द शीर्षक में जोड़ दिए गए हैं। AI से रिमाइंडर का विवरण भरवाने के लिए Pro में अपग्रेड करें।",
   "reminders.feedback.created": "रिमाइंडर बनाया गया",
   "reminders.feedback.updated": "रिमाइंडर अपडेट किया गया",
   "reminders.feedback.completed": "रिमाइंडर पूर्ण किया गया",

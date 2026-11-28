@@ -663,6 +663,8 @@
   "reminders.form.voice.parsing": "பகுப்பாய்வு செய்கிறது…",
   "reminders.form.voice.fallback": "AI புரிந்துகொள்ளவில்லை. படிவத்தை நிரப்பவும்.",
   "reminders.form.voice.ambiguous": "தெளிவில்லை. படிவத்தை நிரப்பவும்.",
+  "reminders.form.voice.proRequiredTitle": "AI குரல் நினைவூட்டல்கள் Pro அம்சம்",
+  "reminders.form.voice.proRequiredDetail": "நீங்கள் பேசியது தலைப்பில் சேர்க்கப்பட்டது. நினைவூட்டல் விவரங்களை AI நிரப்ப, Pro-க்கு மேம்படுத்தவும்.",
   "reminders.feedback.created": "நினைவூட்டல் உருவாக்கப்பட்டது",
   "reminders.feedback.updated": "நினைவூட்டல் புதுப்பிக்கப்பட்டது",
   "reminders.feedback.completed": "நினைவூட்டல் முடிந்தது என குறிக்கப்பட்டது",
