@@ -339,7 +339,7 @@ All HTTPS endpoints are `onRequest` (**not** callable), `invoker: 'public'`, wit
 | Ledger push | `ledger-push.ts` | `notifyPartnerLedgerWrite` :32 — Firestore trigger → data FCM to the partner's native devices; `FRESH_DAYS=7`, `MAX_DATA_BYTES=3500` |
 | Circles | `circles.ts` | `createCircle` :49, `createCircleInvite` :110 (reuses unexpired), `redeemCircleInvite` :174, `previewCircleInvite` :264, `updateCircle` :314 (removal guards, family rules, retro-share rule), `settleCircle` :515, `deleteCircle` :562. `MAX_MEMBERS=20`, `MAX_NAME_LENGTH=40`, `INVITE_TTL=7 d` |
 | Google tokens | `google-tokens.ts` | `exchangeGoogleAuthCode` :95 (no Firebase auth — the code is the authz), `getGoogleAccessToken` :193 (410 ⇒ re-consent) |
-| AI | `ai-receipt.ts` :77, `ai-insights.ts` :71, `ai-voice.ts` :56, `ai-reminder.ts` :51 | `extractReceipt` (base64 ≤ 7,000,000), `generateInsights` (Groq → Gemini fallback), `parseVoiceExpense` (transcript ≤ 1000), `parseVoiceReminder` (**sign-in only, no Pro gate**) |
+| AI | `ai-receipt.ts` :78, `ai-insights.ts` :72, `ai-voice.ts` :57, `ai-reminder.ts` :52, `ai-cors.ts` (allowed origins) | `extractReceipt` (base64 ≤ 7,000,000), `generateInsights` (Groq → Gemini fallback), `parseVoiceExpense` (transcript ≤ 1000), `parseVoiceReminder`. All four: ID token on **every** path incl. BYOK (401); Pro only for hosted keys (403) |
 | Not deployed | `stripe.ts`, `test-notification.ts` | legacy/unsafe — do not re-export |
 
 Secrets/env: `RAZORPAY_KEY_ID|KEY_SECRET|PLAN_MONTHLY_ID|PLAN_YEARLY_ID|WEBHOOK_SECRET`, `GROQ_API_KEY`, `GEMINI_API_KEY`, optional `GEMINI_MODEL`, `GOOGLE_OAUTH_CLIENT_SECRET`.

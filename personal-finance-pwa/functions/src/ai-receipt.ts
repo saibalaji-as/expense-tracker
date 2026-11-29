@@ -1,5 +1,6 @@
 import { onRequest } from 'firebase-functions/v2/https';
 import { requireFirebaseUid, requireProTier } from './auth';
+import { AI_CORS_ORIGINS } from './ai-cors';
 
 interface AiReceiptPayload {
   fileName?: string;
@@ -74,9 +75,18 @@ const RECEIPT_SCHEMA = {
   required: ['amount', 'amountConfidence', 'amountCandidates', 'lineItems', 'date', 'type', 'comment', 'confidence', 'readable'],
 };
 
-export const extractReceipt = onRequest({ cors: true, secrets: ['GROQ_API_KEY', 'GEMINI_API_KEY'] }, async (req, res) => {
+export const extractReceipt = onRequest({ cors: AI_CORS_ORIGINS, secrets: ['GROQ_API_KEY', 'GEMINI_API_KEY'] }, async (req, res) => {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method Not Allowed' });
+    return;
+  }
+
+  // Every caller must be signed in, including BYOK, so this is not an open proxy.
+  let uid: string;
+  try {
+    uid = await requireFirebaseUid(req);
+  } catch {
+    res.status(401).json({ error: 'Unauthorized: sign in to use AI receipt extraction.' });
     return;
   }
 
@@ -90,16 +100,9 @@ export const extractReceipt = onRequest({ cors: true, secrets: ['GROQ_API_KEY', 
 
   // Hosted path spends server-side API quota and is a Pro-only feature in the
   // client UI (Daily Expense receipt-camera AI button is gated behind isPro()) —
-  // enforce both here, since a signed-in free user could otherwise call this
+  // enforce Pro here, since a signed-in free user could otherwise call this
   // endpoint directly.
   if (!userApiKey) {
-    let uid: string;
-    try {
-      uid = await requireFirebaseUid(req);
-    } catch {
-      res.status(401).json({ error: 'Unauthorized: sign in to use hosted AI receipt extraction.' });
-      return;
-    }
     try {
       await requireProTier(uid);
     } catch {

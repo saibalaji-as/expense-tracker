@@ -3098,3 +3098,9 @@ Full cancel-at-cycle-end subscription flow for Razorpay Pro users.
 - Rejected: adding @capacitor/filesystem + @capacitor/share (two deps + sync for ~100 lines of native code; repo already uses in-house plugins); share-sheet-only (user explicitly wanted to *see the file*).
 - Account CSVs replay the same records as derived-balance.util so exports reconcile to the screen; loans (no anchor) back-solve the opening from remainingBalance.
 - Rule: never trigger downloads with `<a download>` directly — always go through `deliverTextFile` / `deliverDataUrlFile`.
+
+
+## 2026-11-29 — S-05: AI endpoints were an open proxy for BYOK calls
+- All four AI endpoints now require a Firebase ID token before reading any key header; Pro stays hosted-only, BYOK stays free. CORS limited to `functions/src/ai-cors.ts` (same five origins as family.ts).
+- Rejected: razorpay.ts origin list (lacks `https://localhost`, the Android WebView origin).
+- Android widget unaffected (calls the old Netlify `parse-voice-expense`). Functions tests 200/200; not deployed or device-tested.

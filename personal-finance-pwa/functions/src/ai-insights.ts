@@ -1,5 +1,6 @@
 import { onRequest } from 'firebase-functions/v2/https';
 import { requireFirebaseUid, requireProTier } from './auth';
+import { AI_CORS_ORIGINS } from './ai-cors';
 
 // ---------------------------------------------------------------------------
 // Provider config
@@ -68,9 +69,18 @@ const INSIGHT_RESPONSE_SCHEMA = {
   required: ['sections'],
 };
 
-export const generateInsights = onRequest({ cors: true, secrets: ['GROQ_API_KEY', 'GEMINI_API_KEY'] }, async (req, res) => {
+export const generateInsights = onRequest({ cors: AI_CORS_ORIGINS, secrets: ['GROQ_API_KEY', 'GEMINI_API_KEY'] }, async (req, res) => {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method Not Allowed' });
+    return;
+  }
+
+  // Every caller must be signed in, including BYOK, so this is not an open proxy.
+  let uid: string;
+  try {
+    uid = await requireFirebaseUid(req);
+  } catch {
+    res.status(401).json({ error: 'Unauthorized: sign in to use AI insights.' });
     return;
   }
 
@@ -89,16 +99,9 @@ export const generateInsights = onRequest({ cors: true, secrets: ['GROQ_API_KEY'
   }
 
   // Hosted path spends server-side API quota and is a Pro-only feature in the
-  // client UI (Dashboard 'Ask AI' is gated behind isPro()) — enforce both here,
+  // client UI (Dashboard 'Ask AI' is gated behind isPro()) — enforce Pro here,
   // since a signed-in free user could otherwise call this endpoint directly.
   if (!hasUserKey) {
-    let uid: string;
-    try {
-      uid = await requireFirebaseUid(req);
-    } catch {
-      res.status(401).json({ error: 'Unauthorized: sign in to use hosted AI insights.' });
-      return;
-    }
     try {
       await requireProTier(uid);
     } catch {

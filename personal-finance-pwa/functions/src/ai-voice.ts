@@ -1,5 +1,6 @@
 import { onRequest } from 'firebase-functions/v2/https';
 import { requireFirebaseUid, requireProTier } from './auth';
+import { AI_CORS_ORIGINS } from './ai-cors';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const GROQ_MODEL = 'llama-3.3-70b-versatile';
@@ -53,9 +54,18 @@ const VOICE_EXPENSE_SCHEMA = {
   required: ['rawText', 'amount', 'date', 'type', 'comment', 'confidence', 'readable'],
 };
 
-export const parseVoiceExpense = onRequest({ cors: true, secrets: ['GROQ_API_KEY', 'GEMINI_API_KEY'] }, async (req, res) => {
+export const parseVoiceExpense = onRequest({ cors: AI_CORS_ORIGINS, secrets: ['GROQ_API_KEY', 'GEMINI_API_KEY'] }, async (req, res) => {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method Not Allowed' });
+    return;
+  }
+
+  // Every caller must be signed in, including BYOK, so this is not an open proxy.
+  let uid: string;
+  try {
+    uid = await requireFirebaseUid(req);
+  } catch {
+    res.status(401).json({ error: 'Unauthorized: sign in to use AI voice parsing.' });
     return;
   }
 
@@ -69,16 +79,9 @@ export const parseVoiceExpense = onRequest({ cors: true, secrets: ['GROQ_API_KEY
 
   // Hosted path spends server-side API quota and is a Pro-only feature in the
   // client UI (Daily Expense 'Speak expense' smart-fill is gated behind isPro()) —
-  // enforce both here, since a signed-in free user could otherwise call this
+  // enforce Pro here, since a signed-in free user could otherwise call this
   // endpoint directly.
   if (!userApiKey) {
-    let uid: string;
-    try {
-      uid = await requireFirebaseUid(req);
-    } catch {
-      res.status(401).json({ error: 'Unauthorized: sign in to use hosted AI voice parsing.' });
-      return;
-    }
     try {
       await requireProTier(uid);
     } catch {
