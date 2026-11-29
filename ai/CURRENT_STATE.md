@@ -448,9 +448,9 @@
   - The Netlify `generate-insights` function returns HTTP 429 plus `RATE_LIMIT` metadata when Gemini reports quota/rate exhaustion.
 - Navigation and Daily draft behavior:
   - Every Angular route navigation resets document scroll top to `0`.
-  - Daily expense form drafts are kept in a root-scoped in-memory `DailyExpenseDraftService` while navigating between pages in the same app session.
+  - Daily expense form drafts live in the root-scoped `DailyExpenseDraftService` and, since P-08 (2026-11-29), are also saved to IndexedDB so they survive a full reload.
   - Unsaved Daily draft fields include category, amount, date, comment, split-bill mode, and split rows.
-  - Successful expense save/update/split-save clears the draft; the draft is not meant to survive a full app reload.
+  - Successful expense save/update/split-save clears the draft, in memory and on disk.
 - Hybrid local/Gemini dashboard insights:
   - Dashboard local insight cards now remain the deterministic "what happened" weekly summary.
   - Gemini no longer replaces local sections when enabled; it appears as a separate "Gemini deep dives" lane only after the user taps the AI button.
@@ -767,8 +767,8 @@
 ## Current Bugs / Issues / Risks
 - FIXED 2026-07-03: Android crash on enabling the Settings push toggle — `google-services.json` had been deleted from disk by commit b870d5d; restored locally (gitignored) and build.gradle now fails loudly if it's missing. Device rebuild required; needs on-device retest of the toggle. See TASK_HISTORY 2026-07-03.
 - Memory files were untracked before this session (`git status --short` showed `?? ai/` and `?? drive-ai.md`).
-- Receipt extraction survives Daily route changes only within the same active app/browser process; a full app reload still loses the in-memory `File` object.
-- Daily expense unsaved form drafts survive page navigation only within the same active app/browser process; a full app reload still clears the in-memory draft.
+- P-08: the confirmed receipt survives a full reload (extraction results do not and AI is not re-run). A photo still in the crop editor, or one picked in edit mode, is not persisted. Not yet verified on a device or real browser.
+- P-08 follow-ups: auth-callback account switch and Settings "clear local data" do not delete the stored draft/receipt (another account never sees it); a hung IndexedDB stalls later draft writes.
 - Verbose debug logging remains across production services/components:
   - `ExpenseStore`
   - `GoogleSheetsService`

@@ -12,6 +12,8 @@ const webOnlyGuard: CanActivateFn = () => {
   return true;
 };
 
+import { dailyDraftResolver } from './core/resolvers/daily-draft.resolver';
+
 export const routes: Routes = [
   {
     path: 'daily',
@@ -20,6 +22,7 @@ export const routes: Routes = [
         (m) => m.DailyExpenseComponent
       ),
     canActivate: [authGuard, setupGuard],
+    resolve: { dailyDraft: dailyDraftResolver },
   },
   {
     path: 'monthly',

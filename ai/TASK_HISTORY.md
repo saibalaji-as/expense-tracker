@@ -3098,3 +3098,9 @@ Full cancel-at-cycle-end subscription flow for Razorpay Pro users.
 - Rejected: adding @capacitor/filesystem + @capacitor/share (two deps + sync for ~100 lines of native code; repo already uses in-house plugins); share-sheet-only (user explicitly wanted to *see the file*).
 - Account CSVs replay the same records as derived-balance.util so exports reconcile to the screen; loans (no anchor) back-solve the opening from remainingBalance.
 - Rule: never trigger downloads with `<a download>` directly — always go through `deliverTextFile` / `deliverDataUrlFile`.
+
+## 2026-11-29 — P-08: Daily draft and receipt survive a full reload
+- New IndexedDB database `spenza-daily-draft`, tied to the account, with writes run in call order so a cleared draft cannot come back. A route resolver restores it before the Daily component exists.
+- Receipt is stored as the original binary Blob: no base64, no durable file reference exists for a picked File, and the upload step already compresses.
+- Disk copy is deleted before `addEntry`/`addEntries` (they await Drive after the local snapshot) and written back on rejection. Accepted: a tiny loss window, instead of a possible double debit.
+- A draft holding only a date and default account is not persisted, so a later launch does not reopen on an old date.
