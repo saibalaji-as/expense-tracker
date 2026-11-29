@@ -3,6 +3,7 @@ import {
   cardCycleActivity,
   cardCycleState,
   cardCycleWindows,
+  debtPaymentPrefill,
   CardRecords,
   dayOfMonthAfter,
   dayOfMonthOnOrBefore,
@@ -389,5 +390,50 @@ describe('resolveDetectionCard', () => {
     expect(resolveDetectionCard([a, plain], { cardLast4: '9999' })?.id).toBe('c');
     expect(resolveDetectionCard([a, b], { debtId: 'a', cardLast4: '2222' })?.id).toBe('a');
     expect(resolveDetectionCard([{ ...a, status: 'archived' }], {})).toBeNull();
+  });
+});
+
+describe('debtPaymentPrefill (new payment amount)', () => {
+  const now = new Date(2026, 7, 28);
+  const billed = (): Ledger => {
+    const ledger = new Ledger({ openingOutstanding: 20300, remainingBalance: 20300 });
+    ledger.spend('2026-08-27', 200);
+    return ledger;
+  };
+  const prefill = (ledger: Ledger): number =>
+    debtPaymentPrefill(ledger.card, cardCycleState(ledger.card, ledger.records, now));
+
+  it('prefills the bill due, not the total with unbilled spend', () => {
+    const ledger = billed();
+    expect(ledger.card.remainingBalance).toBe(20500);
+    expect(prefill(ledger)).toBe(20300);
+  });
+
+  it('prefills what is left of the bill after a payment', () => {
+    const ledger = billed();
+    ledger.pay('2026-08-28', 5000);
+    expect(prefill(ledger)).toBe(15300);
+  });
+
+  it('prefills the total when no bill is due', () => {
+    const ledger = billed();
+    ledger.pay('2026-08-28', 20300);
+    expect(prefill(ledger)).toBe(200);
+  });
+
+  it('prefills the total for a card without a bill day', () => {
+    const ledger = new Ledger({ billGenerationDay: undefined });
+    expect(prefill(ledger)).toBe(20000);
+  });
+
+  it('keeps the loan prefill:the EMI capped at the outstanding, else the outstanding', () => {
+    const loan: DebtAccount = {
+      ...new Ledger().card, type: 'personal-loan', billGenerationDay: undefined, remainingBalance: 9000,
+    };
+    const loanPrefill = (debt: DebtAccount): number =>
+      debtPaymentPrefill(debt, cardCycleState(debt, new Ledger().records, now));
+    expect(loanPrefill({ ...loan, monthlyEmi: 2500 })).toBe(2500);
+    expect(loanPrefill({ ...loan, monthlyEmi: 12000 })).toBe(9000);
+    expect(loanPrefill(loan)).toBe(9000);
   });
 });

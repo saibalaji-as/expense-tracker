@@ -38,6 +38,7 @@ import { SpendNotificationAccessService } from '../../core/services/spend-notifi
 import { SyncDiagnosticsService } from '../../core/services/sync-diagnostics.service';
 import { UserFeedbackService } from '../../core/services/user-feedback.service';
 import { DailyExpenseDraftService } from '../../core/services/daily-expense-draft.service';
+import { ReceiptExtractionSessionService } from '../../core/services/receipt-extraction-session.service';
 import { PaymentService } from '../../core/services/payment.service';
 import { NotificationPreferences, DEFAULT_NOTIFICATION_PREFERENCES } from '../../core/models/notification-preferences.model';
 import { FamilyDocument } from '../../core/models/family-sync.model';
@@ -1557,6 +1558,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
   readonly spendNotificationAccess = inject(SpendNotificationAccessService);
   private readonly feedback = inject(UserFeedbackService);
   private readonly dailyExpenseDraftService = inject(DailyExpenseDraftService);
+  private readonly receiptExtractionSession = inject(ReceiptExtractionSessionService);
   private readonly payService = inject(PaymentService);
   private readonly familyApiService = inject(FamilyApiService);
   private readonly familySyncService = inject(FamilySyncService);
@@ -1982,9 +1984,15 @@ export class SettingsComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** Removes the unsaved Daily draft and receipt, in memory and on disk. */
+  private discardDailyDraft(): void {
+    this.dailyExpenseDraftService.clearDraft();
+    this.receiptExtractionSession.clear();
+  }
+
   private async clearSignedOutLocalState(): Promise<void> {
     this.expenseStore.clearLocalData();
-    this.dailyExpenseDraftService.clearDraft();
+    this.discardDailyDraft();
 
     await Promise.allSettled([
       this.syncService.clearQueue(),
@@ -2554,6 +2562,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
       this.expenseStore.clearLocalData();
       await this.backupModeService.clearAll();
       await this.storageService.clear();
+      this.discardDailyDraft();
       await this.authService.signOut();
 
       this.isDeleteAccountWarningOpen.set(false);

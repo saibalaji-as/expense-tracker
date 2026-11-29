@@ -1,11 +1,12 @@
 {
   "version": 1,
   "departments": ["product", "engineering"],
-  "packs": [],
+  "packs": ["stack-firebase", "stack-typescript", "stack-pwa"],
   "project_agents": [],
   "lead_bash_allow": [
     "npx ng test",
-    "npx ng build",
+    "npm run build",
+    "npx vitest run",
     "graphify query",
     "graphify explain",
     "graphify path",

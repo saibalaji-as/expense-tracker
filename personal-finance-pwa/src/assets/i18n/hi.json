@@ -913,6 +913,7 @@
   "common.close": "बंद करें",
   "finances.cycle.totalOutstanding": "कुल बकाया",
   "finances.cycle.billDue": "बिल बकाया",
+  "finances.cycle.billDueHint": "भुगतान दर्ज करने पर बिल बकाया हट जाता है।",
   "finances.cycle.unbilled": "बिना बिल का खर्च",
   "finances.cards.billDay": "बिल बनने का दिन",
   "finances.cards.billDayHint": "महीने का वह दिन जब बैंक स्टेटमेंट बनाता है",

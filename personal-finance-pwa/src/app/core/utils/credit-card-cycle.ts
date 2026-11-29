@@ -231,6 +231,15 @@ export function cardCycleState(card: DebtAccount, records: CardRecords, now: Dat
   };
 }
 
+/**
+ * Amount a NEW payment form starts with. A card starts at the bill due, or the
+ * total outstanding when no bill is due; a loan at its EMI, capped at what is owed.
+ */
+export function debtPaymentPrefill(debt: DebtAccount, cycle: CardCycleState): number {
+  if (debt.type === 'credit-card') return cycle.billDue > 0 ? cycle.billDue : cycle.totalOutstanding;
+  return Math.min(debt.monthlyEmi ?? debt.remainingBalance, debt.remainingBalance);
+}
+
 // ─── Confirming the bank's statement amount ──────────────────────────────────
 
 export interface StatementConfirmationPlan {

@@ -30,7 +30,7 @@ import {
   ExpenseEntry,
 } from '../../core/models';
 import { cashbackEarned, matchRefundCandidates } from '../../core/utils/credit-card-insights';
-import { cardCycleState, type CardCycleState } from '../../core/utils/credit-card-cycle';
+import { cardCycleState, debtPaymentPrefill, type CardCycleState } from '../../core/utils/credit-card-cycle';
 import type { BalanceDiscrepancy, CardOutstandingDiscrepancy } from '../../core/utils/derived-balance.util';
 import { CardStatementPromptService } from '../../core/services/card-statement-prompt.service';
 import { CurrencyService } from '../../core/services/currency.service';
@@ -633,6 +633,10 @@ type FinanceFilter = 'all' | FinanceSection;
                       </div>
                       <div class="col-span-2 col-start-3 row-start-2 justify-self-end text-right sm:col-span-1 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:self-center">
                         <p class="text-base font-semibold tabular-nums sm:text-lg" [class.text-destructive]="card.remainingBalance > 0">{{ card.remainingBalance | currencyFormat }}</p>
+                        <p class="text-[11px] text-muted-foreground">{{ 'finances.cycle.totalOutstanding' | translate }}</p>
+                        @if (cycle.status !== 'none' && cycle.billDue > 0) {
+                          <p class="text-[11px] font-semibold tabular-nums">{{ 'finances.cycle.billDue' | translate }} {{ cycle.billDue | currencyFormat }}@if (cycle.status !== 'confirmed') { ({{ 'finances.statement.estimated' | translate }})}</p>
+                        }
                         @if (utilization !== null) {
                           <p
                             class="hidden text-[11px] font-medium sm:block"
@@ -853,6 +857,9 @@ type FinanceFilter = 'all' | FinanceSection;
                               <span class="font-medium" [style.color]="'var(--success)'">✓ {{ 'finances.statement.paidLabel' | translate }}</span>
                             } @else if (cycle.billDue > 0 && cycle.dueDateStr) {
                               <span class="font-medium text-amber-600 dark:text-amber-400">{{ 'finances.cycle.payBy' | translate }} {{ shortDateLabel(cycle.dueDateStr) }}</span>
+                            }
+                            @if (cycle.billDue > 0) {
+                              <span class="text-[11px] text-muted-foreground sm:col-span-3">{{ 'finances.cycle.billDueHint' | translate }}</span>
                             }
                           </div>
                           @if (cycle.needsStatement) {
@@ -1810,7 +1817,7 @@ export class FinancesComponent {
     this.payingDebt.set(debt);
     this.editingDebtPayment.set(payment ?? null);
     this.paymentForm.reset({
-      amount: payment?.amount ?? Math.min(debt.monthlyEmi ?? debt.remainingBalance, debt.remainingBalance),
+      amount: payment?.amount ?? debtPaymentPrefill(debt, this.cardState(debt)),
       date: payment?.date ?? toLocalDateString(),
       accountId: payment?.accountId ?? this.expenseStore.defaultAccount()?.id ?? this.activeAccounts()[0]?.id ?? '',
       comment: payment ? this.expenseStore.entries().find((entry) => entry.id === payment.expenseId)?.comment ?? '' : '',
