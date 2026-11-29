@@ -3110,3 +3110,7 @@ Full cancel-at-cycle-end subscription flow for Razorpay Pro users.
 - Receipt is stored as the original binary Blob: no base64, no durable file reference exists for a picked File, and the upload step already compresses.
 - Disk copy is deleted before `addEntry`/`addEntries` (they await Drive after the local snapshot) and written back on rejection. Accepted: a tiny loss window, instead of a possible double debit.
 - A draft holding only a date and default account is not persisted, so a later launch does not reopen on an old date.
+
+## 2026-11-29 — P-10: card row labels and "Pay bill" prefill
+- Display/prefill only; balance maths unchanged. New card payments start at bill due (total if 0) via `debtPaymentPrefill` in `credit-card-cycle.ts`; loans and payment edits unchanged.
+- Collapsed row hides "Bill due" for cards without a bill day (no bill exists), matching the pay-by badge.
