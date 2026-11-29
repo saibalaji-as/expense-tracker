@@ -13,6 +13,10 @@
 - On a fresh clone or second machine, run `./scripts/setup-ai-context.sh`.
 - The setup script installs Graphify when needed, configures Codex and VS Code Copilot Chat, builds the local graph, and installs a machine-local Git `post-merge` hook for automatic refresh after future `git pull` merges.
 
+## S-05: AI endpoint auth + CORS (branch fix/S-05)
+- Fixed in code, not pushed or deployed. Owner deploys `generateInsights`, `extractReceipt`, `parseVoiceExpense`, `parseVoiceReminder`.
+- Open follow-up: a BYOK user with a Drive session but no Firebase session now gets HTTP 401 with no sign-in prompt (`getFirebaseIdToken()` never re-signs in; `#signIntoFirebase` swallows failures). Consider `ensureFirebaseIdToken()` fallback or a "sign in again" message.
+
 ## Last Memory Refresh
 - Date: 2026-06-10.
 - Scope analyzed:

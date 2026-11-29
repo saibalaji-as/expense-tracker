@@ -3114,3 +3114,8 @@ Full cancel-at-cycle-end subscription flow for Razorpay Pro users.
 ## 2026-11-29 — P-10: card row labels and "Pay bill" prefill
 - Display/prefill only; balance maths unchanged. New card payments start at bill due (total if 0) via `debtPaymentPrefill` in `credit-card-cycle.ts`; loans and payment edits unchanged.
 - Collapsed row hides "Bill due" for cards without a bill day (no bill exists), matching the pay-by badge.
+
+## 2026-11-29 — S-05: AI endpoints were an open proxy for BYOK calls
+- All four AI endpoints now require a Firebase ID token before reading any key header; Pro stays hosted-only, BYOK stays free. CORS limited to `functions/src/ai-cors.ts` (same five origins as family.ts).
+- Rejected: razorpay.ts origin list (lacks `https://localhost`, the Android WebView origin).
+- Android widget unaffected (calls the old Netlify `parse-voice-expense`). Functions tests 200/200; not deployed or device-tested.

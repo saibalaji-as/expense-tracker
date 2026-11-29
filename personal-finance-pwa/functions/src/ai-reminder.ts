@@ -1,5 +1,6 @@
 import { onRequest } from 'firebase-functions/v2/https';
 import { requireFirebaseUid, requireProTier } from './auth';
+import { AI_CORS_ORIGINS } from './ai-cors';
 
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const GROQ_MODEL = 'llama-3.3-70b-versatile';
@@ -48,9 +49,18 @@ const REMINDER_SCHEMA = {
   required: ['type', 'title', 'remindAt', 'locationName', 'ambiguous', 'clarification'],
 };
 
-export const parseVoiceReminder = onRequest({ cors: true, secrets: ['GROQ_API_KEY', 'GEMINI_API_KEY'] }, async (req, res) => {
+export const parseVoiceReminder = onRequest({ cors: AI_CORS_ORIGINS, secrets: ['GROQ_API_KEY', 'GEMINI_API_KEY'] }, async (req, res) => {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method Not Allowed' });
+    return;
+  }
+
+  // Every caller must be signed in, including BYOK, so this is not an open proxy.
+  let uid: string;
+  try {
+    uid = await requireFirebaseUid(req);
+  } catch {
+    res.status(401).json({ error: 'Unauthorized: sign in to use AI reminder parsing.' });
     return;
   }
 
@@ -63,13 +73,6 @@ export const parseVoiceReminder = onRequest({ cors: true, secrets: ['GROQ_API_KE
   }
 
   if (!userApiKey) {
-    let uid: string;
-    try {
-      uid = await requireFirebaseUid(req);
-    } catch {
-      res.status(401).json({ error: 'Unauthorized: sign in to use hosted AI reminder parsing.' });
-      return;
-    }
     try {
       await requireProTier(uid);
     } catch {

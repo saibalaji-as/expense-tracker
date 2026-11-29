@@ -241,8 +241,12 @@ describe('parseVoiceReminder hosted path requires Pro (S-01)', () => {
   });
 
   it('BYOK with x-gemini-api-key and no Pro calls only Gemini and never sends the hosted Groq key', async () => {
-    // No subscription doc and no auth header: BYOK must not need sign-in or Pro.
-    const res = await callHandler(fakeRequest({ 'x-gemini-api-key': USER_GEMINI_KEY }));
+    // No subscription doc: BYOK needs sign-in (S-05) but not Pro.
+    state.verifyIdToken.mockResolvedValue({ uid: 'uid-free' });
+
+    const res = await callHandler(
+      fakeRequest({ authorization: 'Bearer token-free', 'x-gemini-api-key': USER_GEMINI_KEY }),
+    );
 
     expect(res.statusCode).toBe(200);
     expect(res.body).toMatchObject({ provider: 'gemini', reminder: { title: 'Buy milk' } });
