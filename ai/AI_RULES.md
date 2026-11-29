@@ -5,7 +5,7 @@
   - `ai/PROJECT_CONTEXT.md`
   - `ai/AI_RULES.md`
 - Check `ai/CURRENT_STATE.md` for active bugs, blockers, unfinished work, or immediate next steps when relevant.
-- Search `ai/TASK_HISTORY.md` with `rg` when historical reasoning, prior fixes, or rejected approaches matter. Do not read the full archive by default.
+- `ai/archive/TASK_HISTORY.md` is frozen; search it with `grep` when historical reasoning, prior fixes, or rejected approaches matter. Do not read it in full or append to it.
 - Verify code before changing it; do not assume current behavior from old docs.
 - Treat `/ai` files as curated decision memory and `graphify-out/graph.json` as generated live code intelligence.
 - When `graphify-out/graph.json` exists, query Graphify before broad code searches:
@@ -17,11 +17,11 @@
 - Treat `personal-finance-pwa/` as the application root.
 - Treat Google Drive JSON backup as the active source of truth unless the task explicitly says Google Sheets migration/legacy.
 - Do not create duplicate implementations when a service/helper/model already exists.
-- Update AI memory files after every major task:
-  - Always update `CURRENT_STATE.md`.
-  - Always append/update `TASK_HISTORY.md`.
-  - Update `PROJECT_CONTEXT.md` only for stable architecture changes.
-  - Update `AI_RULES.md` only when conventions/rules change.
+- Update AI memory files after major tasks as follows:
+  - Update `ai/CURRENT_STATE.md` only when open items change; keep it under 120 lines and hold no completed-work history.
+  - Record what changed and why in the commit message (referencing the flaw ID when fixing one, e.g. `fix(B-01): ...`), the PR description, and the flaws backlog (`../msp-plan/docs/spenza/02-flaws.md`). Never append to `ai/archive/TASK_HISTORY.md`.
+  - Update `ai/PROJECT_CONTEXT.md` only for stable architecture changes.
+  - Update `ai/AI_RULES.md` only when a durable engineering rule emerges.
 
 ## Architecture Rules
 - Never use `overflow-x: hidden` on html/body/app-shell/main or any ancestor of sticky UI — it creates a scroll container and silently disables position:sticky app-wide. Use `overflow-x: clip` for horizontal-bleed clipping (2026-07-24).
@@ -57,6 +57,8 @@
 
 - `functions/src/spenza-core/` is a GENERATED copy of pure app models/utils used by the MCP server. Edit the app file under `src/app/core/`, then run `node functions/scripts/sync-spenza-core.mjs` (also runs as functions `prebuild`). Files in the shared set must stay dependency-free (models + pure utils only); the script refuses imports outside the set (2026-10-21).
 - The MCP server is read-only by construction: never add a Drive or Firestore write to `functions/src/mcp/` (2026-10-21).
+- Switching from yearly to monthly mid-cycle is intentionally blocked (`functions/src/razorpay.ts`): the yearly plan must expire first, which avoids prorated refunds and replacing the Razorpay subscription. Revisit if refund support is added (flaw B-07).
+- Circle Splits (`circles/{id}`) is free tier by design — never add `requireProTier` to `functions/src/circles.ts`. Active circle expenses stay in Firestore and never enter `ExpenseStore.entries[]`; only each member's per-head share auto-logs once on Settle Up (`source: 'circle-settle'`, deduped via `spenza_circle_settle_logged_v1`). Family groupings inside a circle aggregate settlement balances only and never change per-person shares; retroactive add-member sharing widens only "everyone" splits (never custom splits). `deleteCircle` (Admin-SDK `recursiveDelete`) and `circles/*/expenses/*/bill/*` deletes are deliberate exceptions to the Firestore tombstone-only rule (client `expenses` deletes remain denied).
 
 ## State Management Rules
 - Use Angular signals/computed/effect and `@ngrx/signals` patterns already present.
@@ -114,6 +116,8 @@
 - Deduplicate expenses by `id` during migrations/merges.
 - For family/single merges, shared/family entries currently take precedence on ID conflict.
 - Settings data export should use the restore-compatible Spenza backup JSON shape, not CSV, so users can keep a complete local backup file.
+- `SettingsComponent.onExportBackupJson` duplicates `ExpenseStore`'s `buildBackupDocument`; any new `BackupDocument` field must be added to both (and to `parseBackupDocument` on restore) unless refactored to share one builder.
+- Card bill payments (`source: 'debt-payment'` for credit cards) debit the paying account and remain in `entries`, while `ExpenseStore.expenseEntries` (`expenseOnlyEntries()`) excludes them so spending totals and budgets do not count card repayments as expenses (loan/EMI repayments stay expenses).
 - Keep account balance side effects centralized in `ExpenseStore`; components should set/link `ExpenseEntry.accountId` but must not directly mutate account balances.
 - When changing balance-affecting expense mutations, preserve reverse/apply behavior for create, split-create, edit, and delete so account balances stay consistent.
 - Keep debt/EMI payment side effects centralized in `ExpenseStore.recordDebtPayment`, `updateDebtPayment`, and `deleteDebtPayment`; components must not independently create/delete debt-payment expenses, mutate debt balances, or deduct/restore accounts.
@@ -172,6 +176,8 @@
 - Keep dark mode compatible with `.dark` class and tokenized colors.
 - Do not add new in-app explanatory/marketing text where a functional UI control would suffice.
 - Avoid browser `alert()`/`confirm()` in new code; use `ModalComponent` or toast/status UI.
+- Never trigger file downloads directly with `<a download>` (Android WebView silently ignores blob/data URLs); always use `deliverTextFile()` / `deliverDataUrlFile()` in `core/utils/file-download.ts`.
+- Do not put `overflow-hidden` on expandable row/card containers that host `ThemedSelectComponent`, or the dropdown menu gets clipped.
 - Add new user-facing strings to i18n JSON and/or fallback translations.
 - Preserve mobile-first responsiveness.
 - Watch for text overflow in compact cards/buttons.
@@ -194,7 +200,7 @@
 - AI features must remain optional and private. Never require any AI key for core app use.
 - Default AI provider is `'hosted'` — all users get AI without supplying a key.
 - `AiSettingsService.normalize()` maps unknown/legacy values to `'hosted'`. Only explicit `'user-key'` or `'disabled'` values are preserved.
-- Call AI only through Firebase Functions, never directly from Angular UI code.
+- Call AI only through Firebase Functions, never directly from Angular UI code. All four AI endpoints (`generateInsights`, `extractReceipt`, `parseVoiceExpense`, `parseVoiceReminder`) require a verified Firebase ID token on every path (including BYOK); `requireProTier` gates the hosted server-key path, and CORS uses `AI_CORS_ORIGINS` (`functions/src/ai-cors.ts`).
 - For hosted mode (`isHosted() === true`): do NOT include `X-Gemini-Api-Key` header in requests. Firebase Functions use the server-side `GROQ_API_KEY` (text) or `GEMINI_API_KEY` (receipts).
 - For user-key mode: include `X-Gemini-Api-Key` header with the user's key; Firebase Functions use it directly.
 - Do not route AI calls through Netlify. All AI endpoints are on Firebase Functions.
@@ -246,6 +252,7 @@
   - If the first JPEG is too large, reduce quality and dimensions until the <=120 KB target is reached.
   - Current Drive upload target for PDF-to-image receipts is also <=120 KB.
   - Never silently fall back to uploading the original full-size image when compression fails.
+  - Receipts and circle bills are stored as images only — never upload or store raw PDFs; if `convertPdfToCompressedImage()` fails, fail the upload instead of falling back to the raw PDF.
 
 ## Notifications Rules
 - Do not request notification permissions at app startup.
@@ -261,6 +268,7 @@
     - USD: `$`, `US$`, `USD`, dollar/dollars.
     - AED: `AED`, `د.إ`, `dh/dhs`, dirham/dirhams.
   - Do not send notification contents to Gemini, Drive, Netlify functions, or other network services.
+- Keep `spenza_notification_inbox_v1` (`NotificationInboxService`) strictly device-local; never sync inbox items to Drive or Firestore.
   - Ask the user to review/save before creating an expense or account adjustment; do not auto-log detected spend/credit notifications.
   - Comment chips (`comment-suggestions.ts` ↔ `WidgetCommentSuggestions.java`) are a static per-category table plus the user's own repeated comments; never derive them from notification text or send it to AI. Keep the TS and Java tables in sync.
 - Native widget received-money flow must write account-balance increases as `accountAdjustments`, not as expense entries or income pseudo-expenses.
@@ -351,6 +359,8 @@
 ## Security And Privacy Rules
 - Never commit private Firebase Admin credentials or service account JSON.
 - Never commit generated mobile/web Firebase client config or signing material such as `google-services.json`, `GoogleService-Info.plist`, `sha-keys.md`, `*.keystore`, `*.jks`, or `*.p12`.
+- Never `git rm` a required local config file (such as `google-services.json`); use `git rm --cached` if only untracking is intended.
+- No client-side encryption exists in the codebase; never claim Drive backups are client-side encrypted (describe `appDataFolder` as private).
 - Never persist OAuth access tokens outside `AuthService` ownership. The only current exception is the native-only short-lived widget sync cache described in Google Auth / Drive Rules.
 - Do not log Gemini API keys, OAuth tokens, FCM tokens, raw receipts, or sensitive receipt text.
 - Existing code logs some FCM tokens/debug data; do not add more sensitive logging.
@@ -389,7 +399,7 @@
 
 ## Memory Maintenance Rules
 - `PROJECT_CONTEXT.md` should remain stable and architectural.
-- `CURRENT_STATE.md` should stay concise and current.
-- `TASK_HISTORY.md` should record why decisions were made, not just what changed.
-- `AI_RULES.md` should contain enforceable project rules.
+- `CURRENT_STATE.md` should stay under 120 lines, hold no history, and be updated only when open items change.
+- `ai/archive/TASK_HISTORY.md` is frozen and may be searched with `grep` for old reasoning; do not append to it. Record what changed and why in the commit message, PR description, and `../msp-plan/docs/spenza/02-flaws.md`.
+- `AI_RULES.md` should contain enforceable project rules; add new lasting rules here concisely.
 - When updating memory, remove outdated claims and preserve important historical decisions.

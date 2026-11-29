@@ -4,11 +4,14 @@ Before architecture-affecting work, read:
 - `ai/PROJECT_CONTEXT.md`
 - `ai/CURRENT_STATE.md`
 - `ai/AI_RULES.md`
-- `ai/TASK_HISTORY.md`
+
+Search frozen `ai/archive/TASK_HISTORY.md` with `grep` when old reasoning matters; never append to it.
 
 Treat `/ai` as curated decision memory and Graphify as generated live code intelligence.
 Verify relevant source files before editing. After major tasks, update `ai/CURRENT_STATE.md`
-and `ai/TASK_HISTORY.md`; update the other memory files only when their documented scope changes.
+only when open items change (keep it under 120 lines, no history), record what changed and why
+in the commit message, PR description, and `../msp-plan/docs/spenza/02-flaws.md`, put lasting
+rules in `ai/AI_RULES.md`, and update `ai/PROJECT_CONTEXT.md` only when its documented scope changes.
 
 ## graphify
 

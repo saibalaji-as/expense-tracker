@@ -18,11 +18,10 @@
 - UI: Tailwind CSS `^3.4.19`, CSS custom properties, light/dark themes, Lucide icons via `lucide-angular`.
 - Charts: Chart.js `^4.5.1` through `ng2-charts`.
 - Persistence:
-  - Capacitor Preferences for local key/value cache.
-  - Capacitor Preferences local backup snapshot for fast returning-user startup.
-  - Google Drive API JSON files for authoritative app data/config.
-  - IndexedDB via `idb` for legacy/offline Sheets queue.
-  - Firestore for FCM token registry and per-user subscription status.
+  - Capacitor Preferences for local key/value cache and local backup snapshot (`spenza_drive_backup_snapshot_v1`) for fast returning-user startup.
+  - Google Drive API JSON files (`appDataFolder/spenza-backup.json` and `spenza-config.json`) for authoritative app data/config.
+  - IndexedDB via `idb` for unsaved Daily expense draft & receipt persistence (`spenza-daily-draft`).
+  - Firestore for Family Ledger (`families/*/ledger`), Circles (`circles/*`), FCM token registry (`users`), reminders (`users/*/reminders`), subscription status (`users/*/subscription`), `googleTokens`, and MCP OAuth/grants.
 - Native/mobile:
   - Capacitor `^8.3.x`.
   - `@capacitor/browser` for opening the Firebase-hosted subscription page from native Android.
@@ -30,12 +29,12 @@
   - Capacitor local and push notifications.
 - AI/OCR:
   - Local OCR: `tesseract.js` with `eng+tam+hin`.
-  - PDF parsing/rendering: `pdfjs-dist`.
-  - Gemini calls are proxied through Netlify functions and require a user-supplied Gemini API key.
+  - PDF parsing/rendering: `pdfjs-dist` (legacy build via `loadPdfJs()`).
+  - AI calls are proxied through Firebase Functions (hosted Groq for text, Gemini for receipts, with optional user-supplied BYOK keys); only the native Android widget voice path still points to the legacy Netlify `parse-voice-expense` URL.
 - Tests:
-  - Angular unit-test builder configured in `angular.json`.
-  - Vitest config exists for `src/**/*.spec.ts` with node environment.
-  - Netlify function utility tests under `netlify/functions-tests/`.
+  - Angular unit-test builder + Vitest config for `src/**/*.spec.ts`.
+  - Firebase Functions tests under `functions/src/*.test.ts`.
+  - Firestore rules tests under `firestore-tests/rules.spec.ts` and Playwright E2E under `e2e/`.
 
 ## Build And Deployment
 - Firebase Hosting:
@@ -43,29 +42,27 @@
   - Firebase project: `spenza-notifications`.
   - Hosting target/site: `spenza-site` / `spenza-finance`.
   - Public directory: `dist/personal-finance-pwa/browser`.
-  - Deploy workflow ships Hosting, the two subscription-handoff Functions, and the three Razorpay Functions together.
-  - Deploy workflow injects the live Razorpay key into built `index.html` from GitHub secrets and validates that the placeholder was replaced with an `rzp_live_` key before deploying.
+  - Deploy workflow runs a `test` job (app unit tests, functions tests, Firestore rules tests), then ships Hosting, subscription-handoff Functions, Razorpay Functions, and `mcp`.
+  - Deploy workflow injects the live Razorpay key into built `index.html` from GitHub secrets and validates that the placeholder was replaced with an `rzp_live_` or `rzp_test_` key before deploying.
 - Firebase Functions:
   - Source: `personal-finance-pwa/functions`.
   - Runtime: Node.js 22.
-  - Subscription endpoints cover Razorpay creation, verification, and webhooks.
-- Netlify build:
-  - Retained for PWA hosting only (no functions). All serverless endpoints have been migrated to Firebase Functions.
-  - `personal-finance-pwa/netlify/` folder is dead code — pending deletion.
-  - Base: `personal-finance-pwa`. Command: `npm ci && npm run build`. Publish: `dist/personal-finance-pwa/browser`.
+  - Covers Razorpay billing/webhooks, subscription handoff, family & family-ledger, circles, FCM & reminders, Google OAuth token refresh, AI endpoints, and MCP.
+- Netlify:
+  - `personal-finance-pwa/netlify/` has been deleted; repository-level `netlify.toml` remains for static SPA config only.
 - Angular production build:
   - Output hashing enabled.
   - Service worker enabled through `ngsw-config.json`.
   - Environment file replacement: `environment.ts` -> `environment.prod.ts`.
   - Initial bundle warning/error budgets: `500kB`/`1MB`.
-  - Component style budgets: `4kB`/`8kB`.
+  - Component style budgets: `4kB`/`8kB` (or `anyComponentStyle` limits in `angular.json`).
 - Capacitor config:
   - `appId`: `com.spenza.app`.
   - `appName`: `Spenza`.
   - `webDir`: `dist/personal-finance-pwa/browser`.
-  - Native function base URL comes from `environment.netlifyFunctionsUrl`.
-- Firebase `send-reminders` scheduled function:
-  - Runs every minute via Firebase scheduler.
+  - Firebase Functions base URL comes from `environment.firebaseFunctionsUrl`; native widget voice still points to `WidgetExpenseConstants.FUNCTIONS_BASE_URL` on Netlify.
+- Firebase `sendReminders` / `sendDueReminders` scheduled functions:
+  - Run every minute via Firebase scheduler.
   - For users with daily reminder preferences synced to FCM, push reminders fire at the selected local hour/minute.
   - Older push-only registrations without daily reminder preferences keep the legacy hourly slots: local 08:00-22:00 exactly at minute `00`.
 
@@ -84,42 +81,13 @@
   - `RAZORPAY_PLAN_MONTHLY_ID`
   - `RAZORPAY_PLAN_YEARLY_ID`
   - `RAZORPAY_WEBHOOK_SECRET`
-- Production Netlify functions URL: `https://spenzaio.netlify.app/.netlify/functions`.
-- Development native functions URL: `http://localhost:8888/.netlify/functions`.
-- Production web host and subscription page: `https://spenza-finance.web.app/#/subscribe`.
+- Native widget voice URL (`WidgetExpenseConstants.FUNCTIONS_BASE_URL`): `https://spenzaio.netlify.app/.netlify/functions`.
+- Production web host and subscription page: `https://spenza-finance.web.app/#/subscribe` (custom domain `https://spenza.site`).
 - Firebase Functions base URL: `https://us-central1-spenza-notifications.cloudfunctions.net`.
 
-## Folder Structure
-- `src/app/app.ts`: root bootstrap orchestration, Drive bootstrap, polling, loading/error state.
-- `src/app/app.config.ts`: app providers, hash routing, service worker, auth interceptor, local notification initializer.
-- `src/app/app.routes.ts`: lazy standalone routes.
-- `src/app/core/models/`: business models, constants, budget/category definitions.
-- `src/app/core/services/`: persistence, auth, Drive, Sheets, sync, notification, AI, i18n, currency, theme services.
-- `src/app/core/services/daily-expense-draft.service.ts`: root-scoped Daily expense draft. With the confirmed receipt, it is persisted by `daily-draft-storage.service.ts` (IndexedDB `spenza-daily-draft`, tied to the account) and restored by the Daily route resolver `daily-draft.resolver.ts`.
-- `src/app/core/guards/`: auth/setup route guards.
-- `src/app/core/interceptors/`: Google API auth retry interceptor.
-- `src/app/core/utils/local-date.ts`: local-date helpers; use for `YYYY-MM-DD` app dates.
-- `src/app/features/`: route-level standalone features.
-- `src/app/shared/components/`: reusable UI primitives and visual widgets.
-- `src/app/shared/pipes/`: currency/date/percentage/translate pipes.
-- `src/assets/i18n/`: translations for `en`, `ta`, `hi`.
-- `netlify/functions/`: serverless AI and notification endpoints.
-- `android/`: Capacitor Android project and native notification support.
-
-## Routes
-- `/daily`: daily expense entry/list; guarded by auth/setup.
-- `/monthly`: monthly analysis; guarded.
-- `/limits`: budget limit setup; guarded.
-- `/finances`: account balance management; guarded.
-- `/dashboard`: analytics, activity, AI/local insights; guarded.
-- `/settings`: backup, AI, notifications, import/export, account reset; guarded.
-- `/subscribe`: web-only Spenza Pro purchase page; native attempts redirect back to Settings.
-- `/auth/callback`: public Google sign-in/re-consent page.
-- `/mode-select`: backup mode selection; guarded.
-- `/family-setup`: family owner/partner setup; guarded.
-- Default and wildcard redirect to `/daily`.
-- Router uses hash location strategy.
-- After Drive backup data loads, `/daily`, `/monthly`, and `/dashboard` require `metadata.monthlyIncome > 0`; zero-income users are redirected to `/limits?onboarding=income`.
+## Routing Rules
+- Router uses hash location strategy (`/#/daily`) with lazy standalone routes (see `ai/CODE_MAP.md` §1 for the full route table).
+- After Drive backup data loads, `/daily`, `/monthly`, and `/dashboard` require `metadata.monthlyIncome > 0`; zero-income users are redirected to `/limits?onboarding=income`. `/limits` and `/settings` stay accessible while gated.
 
 ## Authentication And Authorization
 - `AuthService` is the only owner of Google auth state and access tokens.
@@ -132,24 +100,12 @@
   - Uses `@capgo/capacitor-social-login`.
   - Initializes Google provider once in service constructor.
   - Requests online access token through Google login.
-  - On native only, `AuthService` also stores the latest short-lived Google access token and expiry in Capacitor Preferences for the standalone Android home screen widget sync path:
-    - `gapi_access_token`
-    - `gapi_access_token_expires_at`
-  - Native token cache is cleared on sign-out, scope-version mismatch, and full Preferences clear.
+  - On native only, `AuthService` also stores the latest short-lived Google access token and expiry in Capacitor Preferences for the standalone Android home screen widget sync path (cleared on sign-out, scope-version mismatch, and full Preferences clear).
 - Required scopes:
   - Drive appDataFolder: `https://www.googleapis.com/auth/drive.appdata`.
   - Full Drive scope removed in v8 — family sync now uses Firestore, not shared Drive files.
   - Spreadsheets scope removed in v9 — Sheets import feature removed.
-- Scope version:
-  - `SCOPE_VERSION = '9'`.
-  - Mismatch clears cached auth state to force re-consent.
-- Cached auth keys:
-  - `gapi_auth_state`
-  - `gapi_user_email`
-  - `gapi_scope_version`
-  - `firebase_uid`
-- Cached active backup key:
-  - `spenza_drive_backup_snapshot_v1`
+- Scope version `SCOPE_VERSION = '9'`; mismatch clears cached auth state to force re-consent.
 - `authGuard` waits for `AuthService.sessionRestored` before deciding.
 - `setupGuard` waits for auth/session and backup-mode cache, then routes users to mode/family setup when required.
 - `authInterceptor` only intercepts URLs containing `googleapis.com`; on 401 it calls `ensureToken()` and retries once.
@@ -162,8 +118,7 @@
 - Pro access gates Family mode and user-triggered Dashboard Gemini insights.
 - Web purchase flow:
   - `/subscribe` offers monthly and yearly Pro plans.
-  - `PaymentService.openRazorpay()` is the active checkout path. Stripe checkout is intentionally not exposed until it is fully implemented.
-  - `PaymentService.detectProvider()` is an unused legacy helper; do not reconnect country-based provider selection to checkout.
+  - `PaymentService.openRazorpay()` is the active checkout path. Stripe and country-based provider selection are intentionally not exposed.
   - Firebase Functions own provider secrets, payment verification, webhook handling, and Firestore subscription-status writes.
   - Razorpay verification fetches the subscription server-side and uses the authoritative plan/current-period data for Firestore status.
 - Native Android purchase flow:
@@ -174,7 +129,7 @@
   - The Firebase Functions runtime service account must have `roles/iam.serviceAccountTokenCreator` on itself so Firebase Admin can sign handoff custom tokens.
   - Redemption marks a handoff as redeemed only after custom-token creation succeeds, so infrastructure failures do not consume the browser link.
   - Payment API calls send a Firebase ID token; Firebase Functions verify the token and derive the UID server-side rather than accepting a client-controlled UID.
-  - Do not use the Netlify app URL for subscription-page navigation; Netlify URLs remain valid only for legacy serverless API endpoints.
+  - Do not use the Netlify app URL for subscription-page navigation.
 
 ## Native Android Home Screen Widget
 - Android-only standalone quick expense widget is implemented under `android/app/src/main/java/com/spenza/app/` and Android resources.
@@ -199,17 +154,17 @@
   - Widget expense entries include the selected payment account when active finance accounts exist; the native dialog preselects the default account and lets the user change it.
   - Queue items carry `kind: 'expense'` with an `entry` or `kind: 'adjustment'` with an account-balance `adjustment`.
   - Sync reads active backup mode/config from Capacitor Preferences.
-  - Family mode writes to cached `spenza_shared_file_id`; single mode uses local backup snapshot file ID or discovers `spenza-backup.json` in `appDataFolder`.
+  - Firestore family mode pushes queued expense/adjustment items to `commitFamilyLedger` first (using the Firebase refresh token, independent of the Google Drive token) and tags them `familySynced` for the Angular flush; single/legacy modes write to Drive (`spenza-backup.json` in `appDataFolder` or cached `spenza_shared_file_id`).
   - Merges queued expenses into Drive backup JSON by `id`; linked widget expenses deduct the selected account balance exactly once, while queued adjustments increase the selected account balance and append to `accountAdjustments` by `id`.
   - Updates `lastUpdated` and refreshes `spenza_drive_backup_snapshot_v1` after successful Drive write.
   - Queue items are tagged with the Google email active at queue time and are not synced into a different active account.
   - Android WorkManager background sync is best-effort and may be delayed by the OS.
   - The Angular `ExpenseStore` also flushes `spenza_widget_expense_queue_v1` on cached startup, Drive bootstrap, and Drive refresh so opening the app makes widget expenses/adjustments visible and persisted without waiting for WorkManager timing.
 - Widget daily insight:
-  - `ExpenseWidgetProvider` reads `spenza_drive_backup_snapshot_v1` plus current-account queued widget entries to display today's spend, calculated daily budget, progress, and yesterday comparison.
+  - `ExpenseWidgetProvider` reads `spenza_drive_backup_snapshot_v1` plus current-account queued widget entries (and `PartnerPendingStore` overlay) to display today's spend, calculated daily budget, progress, and yesterday comparison.
   - Daily budget is derived from configured limits and monthly income when available; otherwise it falls back to monthly income divided by days in month.
   - Angular app-side backup snapshot writes call native `ExpenseWidgetPlugin.refresh()`, which redraws `ExpenseWidgetProvider` after Drive-backed changes such as debt-payment expenses update the local snapshot.
-  - Current widget sizing uses two height modes: a 1-row quick-actions-only layout when launcher-reported height is short, and a 3-row daily insight + actions layout when height is increased.
+  - Current widget sizing uses three height tiers (`< 115dp` quick actions only, `115–149dp` standard 2-row insight + actions, `>= 150dp` roomy 2-row layout including the Circle row when active circles exist).
   - Width is horizontal-resizable; the optional `Shopping/Clothing` action is shown only when launcher-reported width is wide enough. `More` and `Credit` remain visible.
 - Easy removal/hide path:
   - Disable/remove `ExpenseWidgetProvider` receiver and `ExpenseWidgetActivity` from `AndroidManifest.xml`.
@@ -266,175 +221,46 @@
   - The notification body is not uploaded or passed to Gemini; only a local dedupe fingerprint is stored.
 
 ## Backup Modes
-- `BackupModeService` owns mode/config state.
+- `BackupModeService` owns mode/config state (`spenza-config.json` in Drive `appDataFolder`, mirrored in Capacitor Preferences; 60s config cache TTL).
 - Modes:
   - `single`: private backup in Drive `appDataFolder`.
-  - `family`: shared backup file inside a user-visible Google Drive folder.
-- Roles:
-  - `owner`
-  - `partner`
-- Drive config file:
-  - Name: `spenza-config.json`.
-  - Location: Drive `appDataFolder`.
-  - Schema: `version`, `mode`, `sharedFileId`, `familyFolderId`, `ownerRole`, `aiSettings`, `lastUpdated`.
-- Local cache keys:
-  - `spenza_backup_mode`
-  - `spenza_shared_file_id`
-  - `spenza_family_folder_id`
-  - `spenza_owner_role`
-  - `spenza_config_file_id`
-- Config load cache TTL: `60_000ms`.
+  - `family`: shared records sync via the Firestore **Family Ledger** (`families/{id}/ledger/{type:id}`, keyed by `spenza_firestore_family_id`); Drive stays a per-user backup (`appDataFolder`). Legacy Drive shared-folder (`Spenza Family` / `spenza_shared_file_id`) is deprecated and triggers a migration prompt.
+- Roles: `owner` (Pro-gated), `partner` (free by design).
 - Cached backup startup:
-  - After the app has an authenticated local session and complete local backup mode config, the app can hydrate `ExpenseStore` from `spenza_drive_backup_snapshot_v1` immediately.
-  - Cached backup snapshots are scoped to the signed-in Google email.
-  - Drive config/data refresh then runs in the background.
+  - After the app has an authenticated local session and complete local backup mode config, the app hydrates `ExpenseStore` from `spenza_drive_backup_snapshot_v1` immediately (snapshots are scoped to the signed-in Google email), then refreshes Drive config/data in the background.
   - Silent web token refresh failures do not clear local signed-in state; explicit sign-out/reset clears auth state and account-scoped local cache.
-- Family recovery:
-  - If config is missing/incomplete, service searches for existing `Spenza Family` folders with `spenza-backup.json`.
-  - Role is inferred from Drive `ownedByMe`.
 
 ## Authoritative Data Model
-- Main backup file name: `spenza-backup.json`.
+- Main backup file name: `spenza-backup.json` (in Drive `appDataFolder`).
 - Backup document schema:
-  - `version: '1.0'`
-  - `lastUpdated: ISO datetime`
-  - Optional account-balance arrays for finances:
-    - `accounts`
-    - `accountAdjustments`
-  - Optional debt/EMI arrays for finances:
-    - `debts`
-    - `debtPayments`
-  - `metadata.monthlyIncome: number`
-  - `metadata.currency: 'INR' | 'USD' | 'AED' | string`
-  - `metadata.receiptFolderId?: string`
-  - `expenses: ExpenseEntry[]`
-  - `limits: ExpenseLimit[]`
-- Single mode backup:
-  - Created/read via Drive `appDataFolder`.
-- Family mode backup:
-  - Owner creates Google Drive folder `Spenza Family`.
-  - Folder contains `spenza-backup.json` and `Receipts/`.
-  - Owner shares the folder ID with partner.
-  - Partner enters folder ID; fallback compatibility accepts direct old backup file ID.
-- Receipt folders:
-  - Single mode default folder name: `Spenza Receipts` in My Drive root.
-  - Family mode folder: `Receipts` inside `Spenza Family`.
+  - `version: '1.0'`, `lastUpdated: ISO datetime`
+  - Optional account-balance arrays: `accounts`, `accountAdjustments`
+  - Optional debt/EMI arrays: `debts`, `debtPayments`, `debtAdjustments`
+  - `metadata`: `monthlyIncome`, `currency` (`'INR' | 'USD' | 'AED' | string`), optional `receiptFolderId`, `ownerUid`, `partnerUid`
+  - `expenses: ExpenseEntry[]`, `limits: ExpenseLimit[]`
+- Receipt storage: uploaded to private Drive `appDataFolder` (`date_entryId_safeName`); receipts are device-private and stripped from Family Ledger sync.
 
 ## Expense Business Model
-- `ExpenseEntry` fields:
-  - `id`: UUID v4.
-  - `date`: local `YYYY-MM-DD`.
-  - `amount`: positive decimal.
-  - `type`: category/type display name.
-  - `limit`: snapshot of calculated monthly limit at entry creation/update.
-  - `savings`: `limit - amount`; may be negative.
-  - `timestamp`: ISO datetime.
-  - `comment?: string`.
-  - `receipt?: ExpenseReceipt`.
-  - `accountId?: string` links an expense to an asset account for balance deduction/reversal.
-  - `debtId?: string` is reserved for future Debt/EMI payment linkage.
-  - `source?: string` can identify system-created or imported entry sources.
-  - `createdByEmail`, `createdByRole`, `updatedByEmail`, `updatedByRole` support family activity attribution.
-- `ExpenseReceipt` fields:
-  - `fileId`, `fileName`, `mimeType`, `size`, `viewUrl`, `uploadedAt`.
-- `ExpenseLimit` fields:
-  - `type`, `recommendedPercentage`, `userPercentage`, `category`.
-- Budget categories:
-  - `Needs`, `Wants`, `Savings`, `Growth`, `Buffer`.
-- Predefined expense types:
-  - Housing
-  - Food & Groceries
-  - Transportation
-  - Utilities
-  - Healthcare
-  - Entertainment
-  - Dining Out
-  - Shopping/Clothing
-  - Savings/Emergency Fund
-  - Investments
-  - Education
-  - Personal Care
-  - Subscriptions
-  - Miscellaneous
-- Default budget percentages total 100:
-  - Housing 30 Needs
-  - Food & Groceries 10 Needs
-  - Transportation 5 Needs
-  - Utilities 3 Needs
-  - Healthcare 2 Needs
-  - Entertainment 6 Wants
-  - Dining Out 7 Wants
-  - Shopping/Clothing 7 Wants
-  - Savings/Emergency Fund 12 Savings
-  - Investments 6 Growth
-  - Education 2 Growth
-  - Personal Care 5 Wants
-  - Subscriptions 5 Wants
-  - Miscellaneous 0 Buffer
-- Default group totals follow 50/30/20:
-  - Needs 50
-  - Wants 30
-  - Savings + Growth 20
-  - Buffer 0
-- `category-definitions.ts` is the single source of truth for predefined expense type names, category IDs, visual metadata, budget groups, and recommended percentages.
-- `PREDEFINED_EXPENSE_TYPES` and `DEFAULT_BUDGET_PERCENTAGES` are derived exports from `CATEGORY_DEFS`.
+- `ExpenseEntry`: `id` (UUID v4), `date` (local `YYYY-MM-DD`), `amount` (positive decimal), `type`, `limit` (snapshot at creation/update), `savings` (`limit - amount`, may be negative), `timestamp` (ISO), optional `comment`, `receipt`, `accountId`, `debtId`, `source` (`'manual' | 'widget' | 'notification-prompt' | 'debt-payment' | 'circle-settle'`), and family actor metadata (`createdBy*`/`updatedBy*`).
+- Budget categories (`BudgetCategory`): `Needs`, `Wants`, `Savings`, `Growth`, `Buffer`.
+- Default budget group totals follow 50/30/20: Needs 50%, Wants 30%, Savings + Growth 20% (Savings 12%, Growth 8%), Buffer 0% (15 predefined categories in `category-definitions.ts`, which is the single source of truth; see `ai/CODE_MAP.md` §6).
 
 ## Account Balances
-- Asset-account models live in `core/models/asset-account.model.ts`.
-- `AssetAccount` represents user-managed cash/bank/wallet-style balances:
-  - `id`, `name`, `type`, `balance`, `allowOverdraft`, `isDefault`, `archived`, timestamps, and optional actor metadata.
-- `AccountBalanceAdjustment` records manual balance corrections:
-  - Manual adjustments do not create expense entries.
-  - Manual negative adjustments respect `allowOverdraft`.
-- `ExpenseStore` owns account state and account mutations:
-  - `accounts`
-  - `accountAdjustments`
-  - `activeAccounts`
-  - `defaultAccount`
-  - `totalAssets`
-  - `addAccount`, `updateAccount`, `setDefaultAccount`, `adjustAccountBalance`, `deleteAccount`
-- Only one account can be default at a time.
-- Deleting an account is blocked when any expense references that account ID.
-- Daily expense logging optionally links an `ExpenseEntry.accountId` to an active account:
-  - New expenses deduct the expense amount from the selected account.
-  - Split-bill saves deduct the aggregate linked amounts atomically.
-  - Editing an expense reverses the old linked-account effect and applies the new one.
-  - Deleting an expense restores the linked account balance.
-  - Overdraft-blocked accounts reject balance-affecting expense saves before state is patched.
-  - Existing/imported/widget expenses without `accountId` do not affect account balances.
+- `AssetAccount` represents user-managed cash/bank/wallet/other balances; `AccountBalanceAdjustment` records manual balance corrections (which do not create expense entries and respect `allowOverdraft` when decreasing).
+- **Derived balance model**: `AssetAccount.balance` is a recomputed cache (`initialBalance + accountAdjustments − linked expenses + cash-withdrawal debtAdjustments`) normalized at every load, merge, ledger-apply, and persist boundary (`derived-balance.util.ts`). Stored vs derived drift `>= 0.01` surfaces a reconciliation banner in Finances (`accept-derived` vs `keep-stored` posting an audited adjustment).
+- Only one account can be default at a time. Deleting an account is blocked when any expense references its ID.
+- Daily expense logging optionally links `ExpenseEntry.accountId` to an active account:
+  - New expenses deduct from the selected account; split-bill saves deduct aggregate linked amounts atomically.
+  - Editing reverses the old linked-account effect and applies the new one; deleting restores the balance.
+  - Overdraft-blocked accounts reject balance-affecting saves before state is patched.
+  - Expenses without `accountId` do not affect account balances.
 
 ## Debts And EMIs
-- Debt models live in `core/models/debt-account.model.ts`.
-- `DebtAccount` represents credit-card, personal-loan, vehicle-loan, home-loan, and other liabilities:
-  - `id`, `name`, `type`, `principalAmount`, `remainingBalance`, optional `interestRate`, optional `monthlyEmi`, `startDate`, optional `nextDueDate`, `status`, timestamps, and optional actor metadata.
-- `DebtPayment` records payments made toward debts:
-  - `id`, `debtId`, `expenseId`, `accountId`, `amount`, `date`, `createdAt`, and optional actor metadata.
-- `ExpenseStore` owns debt state and debt mutations:
-  - `debts`
-  - `debtPayments`
-  - `activeDebts`
-  - `totalLiabilities`
-  - `addDebt`, `updateDebt`, `deleteDebt`, `recordDebtPayment`, `updateDebtPayment`, `deleteDebtPayment`
+- `DebtAccount` covers `credit-card`, `personal-loan`, `vehicle-loan`, `home-loan`, and `other`; `DebtPayment` records payments; `DebtAdjustment` records card `refund`, `cash-withdrawal`, `charge`, and `cashback`.
+- Credit cards mirror the derived-balance model using an `openingOutstanding` anchor (`computeDerivedOutstandings`), with a per-card reconciliation banner on `|drift| >= 0.01`. Loans keep the mutable `remainingBalance` model.
 - `Debt Payment` is a predefined visible expense category with `0%` default recommendation.
-- `recordDebtPayment()` is the transaction boundary for EMI/debt payments:
-  - Validates active debt, selected account, payment amount, date, overpayment, and overdraft rules.
-  - Creates an `ExpenseEntry` with type `Debt Payment`, `accountId`, `debtId`, and `source: 'debt-payment'`.
-  - Deducts the selected account balance.
-  - Reduces the debt remaining balance.
-  - Creates a `DebtPayment` audit record.
-  - Marks the debt as `paid` when the remaining balance reaches zero.
-  - Persists once to the Drive backup.
-- `updateDebtPayment()` and `deleteDebtPayment()` are the reversal/edit boundaries for debt-payment logs:
-  - Reverse the previous account deduction.
-  - Restore/reapply the debt remaining balance.
-  - Update or remove the generated `Debt Payment` expense.
-  - Persist once to the Drive backup.
-- Generic Daily expense edit/delete remains blocked for debt-payment entries; debt-payment history is managed from Finances.
-- `FinancesComponent` is the debt management UI for now:
-  - Add/edit debt.
-  - View active and paid debts with progress bars.
-  - Record, edit, and delete debt payments from active accounts.
-  - Delete debts after their payment logs are removed.
+- `recordDebtPayment()` is the transaction boundary for EMI/debt/card payments: validates active debt, account, overpayment, and overdraft; creates a `Debt Payment` expense (`source: 'debt-payment'`), deducts the account, reduces `remainingBalance`, creates a `DebtPayment` audit record, marks non-card loans `paid` at zero (credit cards stay `active` at zero so they remain selectable), and persists.
+- `updateDebtPayment()` and `deleteDebtPayment()` reverse and reapply those side effects atomically; generic Daily edit/delete remains blocked for `source: 'debt-payment'` entries (Daily edit/delete is allowed for credit-card purchases where `source !== 'debt-payment'`).
 
 ## Credit Card Cycle (2026-10-02 model)
 - Engine: `core/utils/credit-card-cycle.ts` (pure). Three numbers per card that ALWAYS reconcile: **Total outstanding = Bill due + Unbilled spend**.
@@ -450,41 +276,14 @@
 - Reminders (`core/utils/credit-card-reminders.ts`, native only): statement ask on bill date +1/+2/+3; due date −3/−2/−1 days at 09:00; due date at 06:00, 09:00, 12:00, 18:00; one overdue nudge; one generic next-cycle safety net. All due reminders exist only while Bill due > 0.
 
 ## State Management
-- Central store: `ExpenseStore` in `core/services/expense-store.service.ts`.
+- Central store: `ExpenseStore` in `core/services/expense-store.service.ts` (see `ai/CODE_MAP.md` §3 for signals and methods).
 - User-facing save acknowledgments and guided errors use `UserFeedbackService` plus the root `ToastComponent`.
-- Store state:
-  - `entries`
-  - `limits`
-  - `monthlyIncome`
-  - `selectedMonth`
-  - `syncStatus`
-  - `isOffline`
-  - `driveFileId`
-  - `receiptFolderId`
-  - `lastKnownDriveModifiedTime`
-- Computed signals:
-  - `todayEntries`
-  - `selectedMonthEntries`
-  - `limitMap`
-  - `budgetRuleSummary`
-- Mutations:
-  - `addEntry`, `addEntries`, `updateEntry`, `deleteEntry`.
-  - `setLimitsAndIncome`.
-  - `importFromSheets`.
-  - `restoreFromBackupDocument`.
-  - `patchDriveFileId`, `patchReceiptFolderId`.
 - Persistence:
-  - Mutations call `markLocalChangeAndPersist()` and eventually `persistToDrive()`.
-  - `persistToDrive()` serializes full store state to the active Drive backup.
-  - Writes are serialized through `persistQueue`.
-  - `localRevision`/`persistedRevision` prevent stale duplicate writes.
+  - Mutations call `markLocalChangeAndPersist()`, which writes a dirty local snapshot immediately (`writeDirtySnapshotNow`), queues `persistToDrive()` through `persistQueue` (`localRevision`/`persistedRevision` prevent stale duplicate writes), and fires `pushFamilyLedger()`.
 - Remote refresh:
   - App polls Drive every 30s while visible/focused and authenticated.
-  - `refreshFromDriveIfChanged()` compares Drive `modifiedTime`.
-  - Refresh is skipped during local unsaved revisions.
-- Error subjects:
-  - `driveError$` publishes Drive/parse errors.
-  - `budgetThresholdExceeded$` publishes budget threshold events.
+  - `refreshFromDriveIfChanged()` compares Drive `modifiedTime` and skips when `syncStatus === 'syncing'` or `localRevision !== persistedRevision`.
+- Error/event channels: `driveError$`, `budgetThresholdExceeded$`, `cardUtilizationCrossed$`, `noCcAccountForExpense$`, `widgetCircleExpensePending$`, `cardStatementAutoConfirmed$`.
 
 ## Google Drive API Architecture
 - `GoogleDriveService` owns raw Drive REST calls.
@@ -507,52 +306,23 @@
   - File name format: `${expenseDate}_${entryId}_${safeOriginalName}`.
   - Sanitizes unsafe filename chars.
 
-## Google Sheets Architecture
-- `GoogleSheetsService` remains for migration/legacy flows and offline queue compatibility.
-- Uses GAPI client from `https://apis.google.com/js/api.js`.
-- Required sheet tabs:
-  - `expenses`
-  - `limits`
-  - `metadata`
-- Expenses columns:
-  - `date`, `amount`, `type`, `limit`, `savings`, `timestamp`, `id`, `comment`.
-- Limits columns:
-  - `type`, `recommendedPercentage`, `userPercentage`, `category`.
-- Metadata columns:
-  - `key`, `value`.
-- `SettingsComponent.onImportFromSheets()` reads all rows with month `''`, then writes once into Drive via `ExpenseStore.importFromSheets()`.
-- Do not add new primary features against Sheets unless explicitly building migration support.
-
-## Offline And Sync
-- Current active app data is Drive-backed and not queued through IndexedDB.
-- `SyncService` is legacy/Sheets-oriented:
-  - IndexedDB DB: `pf-pwa-db`.
-  - Store: `offline-queue`.
-  - Supports create/update/delete queue entries.
-  - Flushes to Google Sheets when online and `pf_sheet_id` exists.
-  - Retry limit: `5`.
-- Some UI still references offline/queue behavior; verify before extending.
+## Google Sheets Status & Offline Behaviour
+- Google Sheets import is removed: `GoogleSheetsService`, `SettingsComponent.onImportFromSheets()`, the `spreadsheets` OAuth scope (`SCOPE_VERSION = '9'`), and the IndexedDB `pf-pwa-db` / `offline-queue` no longer exist in the codebase.
+- `SyncService` (`core/services/sync.service.ts`) is now only a reactive online/offline signal (`isOnline`) with a no-op `clearQueue()` stub kept for sign-out/clear call sites.
+- The only remaining Sheets artifact in app code is `ExpenseStore.importFromSheets()` (plus unused `settings.import.*` i18n keys and an HTML comment in `index.html`). Do not reactivate Sheets as persistence.
+- Active offline durability relies on Capacitor Preferences (`spenza_drive_backup_snapshot_v1`, `spenza_widget_expense_queue_v1`), Firestore `persistentLocalCache` (`getSharedFirestore()`), and IndexedDB `spenza-daily-draft` for unsaved Daily drafts/receipts.
 
 ## Notifications
 - Push notification stack:
   - `NotificationService` wraps permission/enabled state and FCM registration.
-  - `FcmService` registers native/web FCM tokens with Netlify backend.
-  - Firestore collection: `users`.
-  - User records include `fcmToken`, `timezone`, `enabled`, registration/update timestamps, and reminder slot metadata.
+  - `FcmService` registers native/web FCM tokens with Firebase Functions (`registerToken`, `unregisterToken`) into Firestore collection `users`.
+  - User records include `fcmToken`, `ownerUid`, `platform`, `timezone`, `enabled`, registration/update timestamps, and reminder slot metadata.
 - Local notification stack:
-  - `LocalNotificationService` initializes through `APP_INITIALIZER`.
-  - Checks permission but does not request on app startup.
-  - Schedules:
-    - Daily reminder.
-    - Monthly nudge on the next 28th at 09:00.
-    - Immediate budget warning when threshold events arrive.
-  - Budget warning dedupe window: 1 hour per category.
-- Notification preferences stored under `notification_preferences`.
-- Defaults come from `DEFAULT_NOTIFICATION_PREFERENCES`.
-- Netlify reminder scheduler:
-  - Sends hourly active-slot reminders only if `enabled == true`.
-  - Uses transaction claim on `lastReminderSlot` to prevent duplicate sends.
-  - Deletes Firestore user docs for invalid/unregistered FCM tokens.
+  - `LocalNotificationService` initializes through `APP_INITIALIZER` (checks permission, never requests on startup).
+  - Schedules daily reminder, monthly nudge (next 28th at 09:00), immediate budget warnings (1 h dedupe), credit-card utilization alerts (30%/80%, 6 h dedupe), credit-card bill/due ladder, and salary fallback reminder (20:00 on `salaryDay`, 5-day grace).
+- Notification preferences stored under `notification_preferences` (`DEFAULT_NOTIFICATION_PREFERENCES`).
+- Firebase reminder schedulers (`sendReminders`, `sendDueReminders`):
+  - Run every minute; transactional slot claim prevents duplicate sends; dead/unregistered FCM tokens are pruned.
 
 ## AI And Receipt Extraction
 - AI settings:
@@ -587,11 +357,9 @@
   - Firebase `extractReceipt` rejects base64 payloads over 7,000,000 chars.
   - Local OCR scans up to 3 PDF pages and stores image-converted PDFs only when <= 4 pages.
   - OCR uses amount scoring, multilingual category keywords, line item extraction, date parsing, and merchant/comment fallback.
-  - Drive receipt uploads are compressed after extraction, at save time:
-    - Image receipts are converted to JPEG with max initial dimension 1600px.
-    - Upload compressor starts at quality `0.8`, then lowers quality and dimensions until the upload copy is at or under 120 KB.
-    - PDF receipts converted to stored images use the same 120 KB target.
-    - Image compression failures fail the upload instead of silently saving the original full-size image.
+  - Drive receipt uploads are compressed after extraction, at save time (receipts and circle bills are stored as images only — raw PDFs are never uploaded):
+    - Image receipts use `compressBillImage` (`core/utils/bill-image.ts`): max edge 1000 px, target 200 KB, hard cap 700 KB (WebP with JPEG fallback).
+    - PDF receipts converted via `ReceiptExtractionService.convertPdfToCompressedImage` target `<= 120 KB` JPEG (up to 4 pages); PDF conversion failure fails the upload.
     - Extraction uses the selected/edited file before upload compression so OCR/AI quality is not reduced.
 
 ## UI Architecture
@@ -638,20 +406,10 @@
   - If mode is null, route to `/mode-select`.
   - Single mode sets config mode then returns to auth callback/bootstrap.
   - Family mode routes to `/family-setup`.
-- Family owner setup:
-  - Create `Spenza Family` folder in My Drive.
-  - Create nested `Receipts` folder.
-  - Create `spenza-backup.json` inside family folder.
-  - Copy private single-mode backup into shared file when present.
-  - Save family config as owner.
-  - Display family folder ID to share.
-- Family partner setup:
-  - Partner enters shared folder ID.
-  - App finds `spenza-backup.json` inside folder.
-  - Backward compatibility: if folder lookup fails, treats input as old direct file ID.
-  - Reads backup to validate access.
-  - Ensures receipt folder ID is present for folder-based family mode.
-  - Saves family config as partner.
+- Family owner setup (`FamilySetupComponent`):
+  - Pro-gated; calls `createFamily` and `createFamilyInvite` Firebase Functions to mint a 24-hour 8-character invite code, stores `firestoreFamilyId` and role `'owner'`, and starts `FamilySyncService`.
+- Family partner setup (`FamilySetupComponent`):
+  - Free by design; redeems the 8-character invite code via `redeemFamilyInvite`, stores `firestoreFamilyId` and role `'partner'`, and starts `FamilySyncService`.
 - Daily expense:
   - User selects/enters category, amount, date, comment, optional receipt.
   - Supports backdated expenses.
@@ -676,16 +434,13 @@
   - Shows selected-month totals, budget allocation, category details, trend/sparkline data.
   - Month navigation prevents moving beyond current month.
 - Settings:
-  - Theme, language, currency.
-  - AI key management.
-  - Backup/family status and mode switching.
-  - Receipt folder setup.
-  - Google Sheets import to Drive.
-  - Push/local notification preferences.
-  - Local `spenza-backup` JSON export.
-  - JSON restore into active Drive backup.
-  - Clear local cache.
-  - Delete Spenza account data from Drive and local device.
+  - Theme, palette, design style, language, currency.
+  - AI provider & key management.
+  - Backup/family status, invite generation, leave/dissolve family, and mode switching.
+  - Sync & sign-in diagnostics log.
+  - Push/local notification, salary reminder, and Android spend-prompt preferences.
+  - Local `spenza-backup` JSON export and restore into active Drive backup.
+  - Clear local cache and delete Spenza account data from Drive and local device.
 
 ## Error Handling Patterns
 - Drive/GAPI errors are converted to typed-ish objects with `status`, `message`, `operation`.
@@ -697,7 +452,7 @@
   - Default -> couldn't load data.
 - Family-specific 403/404 errors are logged and handled by toast path.
 - Many services catch noncritical errors, log warnings, and keep app usable.
-- Netlify functions return CORS headers and method validation.
+- Firebase Functions handle CORS, method checks, and Bearer ID token verification.
 - AI services return `null`/fallback instead of hard-failing UI.
 
 ## Performance And Consistency Optimizations
@@ -717,9 +472,8 @@
 - Shared maths: `functions/src/spenza-core/` is a GENERATED copy of pure app models/utils — edit the app files, never the copy; `npm run build` in functions re-syncs.
 
 ## Known Architectural Risks
-- `DailyExpenseComponent`, `SettingsComponent`, and `LocalNotificationService` are very large and mix UI, orchestration, and business logic.
-- Google Sheets code and IndexedDB queue remain after Drive became source of truth; avoid accidentally reactivating Sheets as primary persistence.
-- Extensive `console.log` debugging remains in production paths.
+- `DailyExpenseComponent`, `SettingsComponent`, `ExpenseStore`, and `FinancesComponent` are very large and mix UI, orchestration, and business logic.
+- `ExpenseStore.importFromSheets()` and unused `settings.import.*` i18n keys remain after Sheets removal; avoid reactivating Sheets as primary persistence.
 - Some UI strings remain hardcoded in English despite i18n infrastructure.
 - `SettingsComponent` has disabled/commented file-rotation UI plus live rotation methods; treat as legacy/stub unless explicitly revived.
-- Firebase config file contains public web/VAPID values and a stale TODO comment; private Firebase Admin credentials belong only in Netlify env vars.
+- `firebase.config.ts` holds public Firebase web/VAPID config; private Firebase Admin credentials and secrets belong only in Firebase Functions secrets/env.

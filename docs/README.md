@@ -152,7 +152,7 @@ Capacitor integration files with `npx cap sync android`.
 - `../AGENTS.md`: coding-agent instructions
 - `../drive-ai.md`: memory maintenance guide
 - `../ai/PROJECT_CONTEXT.md`: stable architecture and business rules
-- `../ai/CURRENT_STATE.md`: active state, risks, and verification notes
+- `../ai/CURRENT_STATE.md`: active state, risks, and open items (under 120 lines)
 - `../ai/AI_RULES.md`: durable engineering rules
-- `../ai/TASK_HISTORY.md`: decision-oriented history
+- `../ai/archive/TASK_HISTORY.md`: frozen decision archive (search with `grep`; do not append)
 

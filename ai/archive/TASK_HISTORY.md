@@ -764,7 +764,7 @@ Full cancel-at-cycle-end subscription flow for Razorpay Pro users.
 
 - User asked how to find the Firebase UID, why it is a long random string, and whether the email username could serve as an identifier.
 - Explained that Firebase UIDs are intentionally random 28-char strings: globally unique, unpredictable, and stable even when the user changes email/password. They are Firestore document keys and not meant to be human-readable.
-- Added `displayName` computed signal to `AuthService` (derives `saibalaji315` from `saibalaji315@gmail.com` via `userEmail().split('@')[0]`).
+- Added `displayName` computed signal to `AuthService` (derives `<user>` from `<user>@example.com` via `userEmail().split('@')[0]`).
 - Added `computed` to the `@angular/core` import in `auth.service.ts`.
 - Decision: Firestore paths continue to use `firebaseUid` (periods in emails would require escaping; email can change). `displayName` is for UI display only.
 
@@ -3098,6 +3098,12 @@ Full cancel-at-cycle-end subscription flow for Razorpay Pro users.
 - Rejected: adding @capacitor/filesystem + @capacitor/share (two deps + sync for ~100 lines of native code; repo already uses in-house plugins); share-sheet-only (user explicitly wanted to *see the file*).
 - Account CSVs replay the same records as derived-balance.util so exports reconcile to the screen; loans (no anchor) back-solve the opening from remainingBalance.
 - Rule: never trigger downloads with `<a download>` directly — always go through `deliverTextFile` / `deliverDataUrlFile`.
+
+## 2026-11-26 — Monetization blueprint (planning only, no code changed)
+- Wrote the Spenza tab of `../msp-plan` (`docs/spenza/`, shares the offline viewer; tabs switch between plans). `docs/02-flaws.md` is the single backlog: 36 verified flaws with IDs (S/B/C/P/E), 8 of them P0.
+- Top P0s: account deletion doesn't cancel Razorpay (B-01); pricing pages list false Pro features (B-02); Android link-out to web checkout vs Play billing policy (B-03); `parseVoiceReminder` hosted path not Pro-gated + no AI quotas anywhere (S-01/S-02); privacy policy omits Groq/Gemini/refresh tokens/MCP (C-01); no analytics (P-01).
+- Proposed (untested) re-price: Pro ₹149/mo or ₹999/yr, Pro Family ₹1,499/yr, 7-day trial, metered Finances for Free, widget/notification prompts made free. Must be validated by a price test, since current price earns ~3.6x per payer.
+- Rule going forward: fix commits reference the flaw ID, e.g. `fix(B-01): ...`.
 
 ## 2026-11-29 — E-01: gate deploys on tests
 - `deploy` now needs a `test` job (app unit, functions, rules tests).

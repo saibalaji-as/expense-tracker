@@ -929,9 +929,9 @@ svg .mn{font-family:var(--mono);font-size:9.5px}
 ├── <b>ai/</b>
 │   ├── <b>CODE_MAP.md</b>               <i>navigation index — where to change what</i>
 │   ├── PROJECT_CONTEXT.md         <i>stable architecture and product decisions</i>
-│   ├── CURRENT_STATE.md           <i>active bugs, blockers, next steps</i>
-│   ├── TASK_HISTORY.md            <i>decision archive — search, don't read</i>
-│   └── AI_RULES.md                <i>durable engineering rules</i>
+│   ├── CURRENT_STATE.md           <i>active bugs, blockers, next steps (&lt;120 lines, no history)</i>
+│   ├── AI_RULES.md                <i>durable engineering rules</i>
+│   └── archive/TASK_HISTORY.md    <i>frozen archive — search with grep, never append</i>
 ├── docs/ · tech-stack-docs/ · graphify-out/
 ├── .github/workflows/             <i>deploy-firebase.yml · e2e.yml (gates merges)</i>
 └── <b>personal-finance-pwa/</b>
@@ -957,7 +957,7 @@ svg .mn{font-family:var(--mono);font-size:9.5px}
 <section id="change">
   <p class="eyebrow">16 &middot; Practical</p>
   <h2>Change index</h2>
-  <p class="lede">The values people actually come looking for. Filter, then open the file — the full line-level index lives in <code>ai/CODE_MAP.md</code>.</p>
+  <p class="lede">The values people actually come looking for. Filter, then open the file — the full symbol-level index lives in <code>ai/CODE_MAP.md</code>.</p>
 
   <div class="f">
     <input id="q" type="search" placeholder="Filter — try “threshold”, “card”, “receipt”, “limit”…" aria-label="Filter the change index">
@@ -1024,7 +1024,7 @@ svg .mn{font-family:var(--mono);font-size:9.5px}
 </section>
 
 <p style="color:var(--muted);font-size:12.5px;border-top:1px solid var(--line);padding-top:16px;max-width:none">
-Generated from a full source sweep, September 2026. Keep in step with <code>APPLICATION_GUIDE.md</code> and <code>ai/CODE_MAP.md</code>; line-level anchors live in the Code Map, because they drift.
+Generated from a full source sweep, September 2026. Keep in step with <code>APPLICATION_GUIDE.md</code> and <code>ai/CODE_MAP.md</code>; symbol-level anchors live in the Code Map.
 </p>
 </main>
 </div>
