@@ -12,6 +12,11 @@
     "graphify path",
     "graphify affected"
   ],
+  "preflight": [
+    "node --version",
+    "cd personal-finance-pwa && npx --no-install vitest --version",
+    "cd personal-finance-pwa && test -d node_modules/@angular/core"
+  ],
   "gemini": {
     "daily_soft_limit_tokens": 2000000
   }
