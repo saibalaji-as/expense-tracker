@@ -77,7 +77,7 @@ describe('users/{uid}/subscription — owner read-only, never writable', () => {
 
 describe('users/{uid}/reminders — owner-only read & write', () => {
   it('owner can write then read their reminder', async () => {
-    await assertSucceeds(setDoc(doc(owner(), `users/${OWNER}/reminders/r1`), { title: 'Pay rent' }));
+    await assertSucceeds(setDoc(doc(owner(), `users/${OWNER}/reminders/r1`), { title: 'Pay rent', type: 'datetime' }));
     await assertSucceeds(getDoc(doc(owner(), `users/${OWNER}/reminders/r1`)));
   });
   it('another user cannot read it', async () => {
@@ -138,9 +138,9 @@ describe('families/{familyId}/activity — member-scoped, author-bound, immutabl
   });
 });
 
-describe('families/{familyId}/state — members read & write', () => {
-  it('a member can write the shared state snapshot', async () => {
-    await assertSucceeds(setDoc(doc(partner(), `families/${FAM}/state/current`), { version: '8', expenses: [] }));
+describe('families/{familyId}/state — members read only', () => {
+  it('a member cannot write the legacy state snapshot (write-locked; the ledger is the write path)', async () => {
+    await assertFails(setDoc(doc(partner(), `families/${FAM}/state/current`), { version: '8', expenses: [] }));
   });
   it('a member can read the shared state snapshot', async () => {
     await assertSucceeds(getDoc(doc(owner(), `families/${FAM}/state/current`)));
