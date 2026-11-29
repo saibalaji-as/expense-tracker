@@ -17,12 +17,15 @@ const GEMINI_ORIGIN = 'https://generativelanguage.googleapis.com/';
 
 const ALLOWED_ORIGINS = [
   'https://spenza.site',
+  'https://www.spenza.site',
+  'https://spenza-finance.web.app',
+  'https://spenza-finance.firebaseapp.com',
   'http://localhost:4200',
   'http://localhost',
   'https://localhost',
   'capacitor://localhost',
 ];
-const DISALLOWED_ORIGINS = ['https://evil.example', 'https://spenza.site.evil.example', 'http://spenza.site', 'null'];
+const DISALLOWED_ORIGINS = ['https://evil.example', 'https://spenza.site.evil.example', 'http://spenza.site', 'https://spenza-finance.web.app.evil.example', 'null'];
 
 const state = vi.hoisted(() => ({ verifyIdToken: vi.fn() }));
 
