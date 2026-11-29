@@ -235,7 +235,7 @@
 - Keep long-running receipt extraction state in `ReceiptExtractionSessionService`, not in `DailyExpenseComponent`.
 - Do not cancel active receipt extraction on route/component teardown; cancel only when the user selects/clears/replaces the receipt or starts a newer extraction.
 - Daily page UI should reattach to `ReceiptExtractionSessionService` signals and apply completed extraction results when available.
-- Unsaved Daily expense form data should survive same-session page navigation until the user saves or explicitly clears/cancels the form. Keep this as in-memory app-session state unless persistent draft storage is intentionally added.
+- Unsaved Daily expense form data and the selected receipt must survive page navigation and full reload until the user saves or clears/cancels. They live in IndexedDB `spenza-daily-draft` (never base64 in Preferences), tied to the account. Delete the disk copy before committing the expense (so a reload cannot offer it again), and on explicit sign-out and account deletion.
 - When receipt extraction cannot determine a type but has usable expense data, apply a real valid fallback category, currently `Miscellaneous`, so the form is submit-ready.
 - Do not show the receipt smart-fill `Apply` button after suggestions have already auto-applied.
 - Split bill row dropdowns must render the actual row type selected; if using native `<select>`, explicitly bind the matching option selected state for mobile reliability.

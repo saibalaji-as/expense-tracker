@@ -20,6 +20,22 @@ Angular PWA in `personal-finance-pwa/` (Capacitor for Android, native Android wi
 - Prices (only source of truth; must match the app's plan config): `../msp-plan/docs/spenza/reference/pricing-sheet.md`
 - Agent org status file: `.claude/org/status.md`
 
+## Where to look by area
+For specific thresholds, formulas and settings, use the fast index in `ai/CODE_MAP.md` §11 ("Where do I change …").
+
+- AI endpoints (server): `personal-finance-pwa/functions/src/ai-*.ts`. Detail: CODE_MAP §8
+- Billing and Razorpay (server): `personal-finance-pwa/functions/src/razorpay*.ts`, `personal-finance-pwa/functions/src/subscription-handoff.ts`. Detail: CODE_MAP §8
+- Auth helpers (server): `personal-finance-pwa/functions/src/auth.ts`, `personal-finance-pwa/functions/src/google-tokens.ts`. Detail: CODE_MAP §8
+- Firestore security rules and tests: `personal-finance-pwa/firestore.rules`, `personal-finance-pwa/firestore-tests/rules.spec.ts`. Detail: CODE_MAP §9, §13
+- CI/CD workflows: `.github/workflows/deploy-firebase.yml`, `.github/workflows/e2e.yml`. Detail: CODE_MAP §13
+- Main store service: `personal-finance-pwa/src/app/core/services/expense-store.service.ts`. Detail: CODE_MAP §3
+- Expense capture and daily form (app): `personal-finance-pwa/src/app/features/daily-expense/daily-expense.component.ts`, `personal-finance-pwa/src/app/features/notifications/notifications.component.ts`. Detail: CODE_MAP §1b
+- Receipt OCR and expense draft services (app): `personal-finance-pwa/src/app/core/services/daily-expense-draft.service.ts`, `personal-finance-pwa/src/app/core/services/receipt-extraction*.service.ts`, `personal-finance-pwa/src/app/core/services/ai-receipt-extraction.service.ts`. Detail: CODE_MAP §4
+- Storage keys: `personal-finance-pwa/src/app/core/services/storage.service.ts`, `personal-finance-pwa/src/app/core/services/storage-key-contract.spec.ts`, `personal-finance-pwa/android/app/src/main/java/com/spenza/app/WidgetExpenseConstants.java`. Detail: CODE_MAP §7
+- Native Android widget: `personal-finance-pwa/android/app/src/main/java/com/spenza/app/ExpenseWidget*.java`, `personal-finance-pwa/android/app/src/main/java/com/spenza/app/Widget*.java`, `personal-finance-pwa/android/app/src/main/java/com/spenza/app/StreakWidget*.java`. Detail: CODE_MAP §10
+- Unit tests: `personal-finance-pwa/src/**/*.spec.ts`, `personal-finance-pwa/functions/src/**/*.test.ts`. Detail: CODE_MAP §13
+- E2E tests: `personal-finance-pwa/e2e/tests/*.spec.ts`, `personal-finance-pwa/e2e/fixtures/auth.fixture.ts`. Detail: CODE_MAP §13
+
 ## Rules agents must follow
 - Follow the repo's CLAUDE.md / AGENTS.md and `ai/AI_RULES.md`. Read `ai/CODE_MAP.md` before any code change.
 - Every fix references its flaw ID from the flaws register, in the commit message: `fix(B-01): <what changed>`.
@@ -37,6 +53,7 @@ Angular PWA in `personal-finance-pwa/` (Capacitor for Android, native Android wi
 - Functions unit tests (Vitest, config lives in the app folder): `cd personal-finance-pwa && npx vitest run functions/src`
 - Firestore rules tests (need the Firebase emulator): `cd personal-finance-pwa && npm run test:rules`
 - E2E (Playwright): `cd personal-finance-pwa && npx playwright test`
+- Agents: these commands use `cd personal-finance-pwa && …`; run them exactly as written, from the repo root.
 
 ## Owner limits and extra approval gates
 - Pushing to `main`, deploying (Hosting, Functions, Play Store) and Firestore rule changes in production need owner approval.

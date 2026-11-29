@@ -236,7 +236,7 @@ Emits: `driveError$` :3092/:3168/:3182/:3209 · `noCcAccountForExpense$` :1281/:
 | `ai-voice-expense.service.ts` / `ai-voice-reminder.service.ts` | transcript → structured expense / reminder | |
 | `receipt-extraction.service.ts` | **Local** OCR (Tesseract `eng+tam+hin`) + PDF raster | 3 pages scanned, 4 stored, target **120 KB** |
 | `receipt-extraction-session.service.ts` | root-scoped extraction session (survives route teardown) | monotonic `runId` guard |
-| `daily-expense-draft.service.ts` | in-memory Daily form draft (not persisted by design) | |
+| `daily-expense-draft.service.ts` | Daily form draft; persisted with the receipt via `daily-draft-storage.service.ts` (IndexedDB), restored by `core/resolvers/daily-draft.resolver.ts` | |
 | `theme.service.ts` | theme/palette/style + native widget restyle | default theme **light**, palette `violet`, style `glass` |
 | `i18n.service.ts` | en / ta / hi dictionaries | key `spenza_language` |
 | `currency.service.ts` | INR / USD / AED + Intl cache | key `spenza_currency`, default locale `en-IN` |

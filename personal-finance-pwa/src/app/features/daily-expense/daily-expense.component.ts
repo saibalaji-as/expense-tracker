@@ -2555,6 +2555,7 @@ export class DailyExpenseComponent implements OnInit, OnDestroy {
 
   private async prepareReceiptFile(file: File): Promise<void> {
     this.receiptExtractionSession.clear();
+    this.receiptExtractionSession.persistSelection = !this.isEditMode();
 
     if (file.type === 'application/pdf') {
       this.receiptExtractionSession.setSelectedFile(file);
@@ -2871,6 +2872,23 @@ export class DailyExpenseComponent implements OnInit, OnDestroy {
     }
   }
 
+  /**
+   * The store keeps the entry on the device before its Drive write returns. Delete
+   * the stored draft first, so a reload during that wait can't offer the same
+   * expense again. A rejected save writes the draft back.
+   */
+  private async commitWithoutStoredDraft(commit: () => Promise<void>): Promise<void> {
+    this.draftService.removePersisted();
+    this.receiptExtractionSession.removePersisted();
+    try {
+      await commit();
+    } catch (error) {
+      this.draftService.persist();
+      this.receiptExtractionSession.persist();
+      throw error;
+    }
+  }
+
   // ─── Create new entry ─────────────────────────────────────────────────────
   private async createEntry(): Promise<void> {
     const id = crypto.randomUUID();
@@ -2900,7 +2918,7 @@ export class DailyExpenseComponent implements OnInit, OnDestroy {
       createdByRole: actor.role,
     };
 
-    await this.expenseStore.addEntry(entry);
+    await this.commitWithoutStoredDraft(() => this.expenseStore.addEntry(entry));
     const addSynced = this.syncService.isOnline() && this.expenseStore.syncStatus() === 'idle';
     if (receiptFailed) {
       this.feedback.warning(
@@ -2987,7 +3005,7 @@ export class DailyExpenseComponent implements OnInit, OnDestroy {
       };
     });
 
-    await this.expenseStore.addEntries(entries);
+    await this.commitWithoutStoredDraft(() => this.expenseStore.addEntries(entries));
     const splitSynced = this.expenseStore.syncStatus() === 'idle';
     if (receiptFailed) {
       this.feedback.warning(
