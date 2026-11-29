@@ -3104,3 +3104,9 @@ Full cancel-at-cycle-end subscription flow for Razorpay Pro users.
 - E2E not gated: TC-REM-01 fails on unchanged app code (local run, no emulators because of Java 17).
 - 4 unit specs that fail on unchanged code are excluded rather than fixed (out of E-01 scope).
 - Workflow not yet run on GitHub; rules tests not run locally; actionlint not installed.
+
+## 2026-11-29 — P-08: Daily draft and receipt survive a full reload
+- New IndexedDB database `spenza-daily-draft`, tied to the account, with writes run in call order so a cleared draft cannot come back. A route resolver restores it before the Daily component exists.
+- Receipt is stored as the original binary Blob: no base64, no durable file reference exists for a picked File, and the upload step already compresses.
+- Disk copy is deleted before `addEntry`/`addEntries` (they await Drive after the local snapshot) and written back on rejection. Accepted: a tiny loss window, instead of a possible double debit.
+- A draft holding only a date and default account is not persisted, so a later launch does not reopen on an old date.
