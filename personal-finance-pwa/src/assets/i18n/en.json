@@ -913,6 +913,7 @@
   "common.close": "Close",
   "finances.cycle.totalOutstanding": "Total outstanding",
   "finances.cycle.billDue": "Bill due",
+  "finances.cycle.billDueHint": "Bill due clears when you record the payment.",
   "finances.cycle.unbilled": "Unbilled spend",
   "finances.cards.billDay": "Bill generation day",
   "finances.cards.billDayHint": "Day of the month the bank generates the statement",

@@ -913,6 +913,7 @@
   "common.close": "மூடு",
   "finances.cycle.totalOutstanding": "மொத்த நிலுவை",
   "finances.cycle.billDue": "பில் நிலுவை",
+  "finances.cycle.billDueHint": "கட்டணத்தைப் பதிவு செய்தால் பில் நிலுவை நீங்கும்.",
   "finances.cycle.unbilled": "பில் ஆகாத செலவு",
   "finances.cards.billDay": "பில் உருவாகும் நாள்",
   "finances.cards.billDayHint": "வங்கி அறிக்கையை உருவாக்கும் மாத நாள்",

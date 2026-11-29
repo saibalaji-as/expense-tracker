@@ -1,5 +1,8 @@
 # Current State
 
+## P-10 (branch fix/P-10)
+- Card row labels and bill-due payment prefill fixed; not pushed. Narrow-screen layout (320-360px, hi/ta) not yet checked visually.
+
 ## AI Context Workflow
 - Project AI context now uses two complementary layers:
   - Curated persistent memory in `ai/*.md` for product rules, decisions, current state, and engineering history.

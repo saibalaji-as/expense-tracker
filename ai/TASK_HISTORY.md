@@ -3098,3 +3098,7 @@ Full cancel-at-cycle-end subscription flow for Razorpay Pro users.
 - Rejected: adding @capacitor/filesystem + @capacitor/share (two deps + sync for ~100 lines of native code; repo already uses in-house plugins); share-sheet-only (user explicitly wanted to *see the file*).
 - Account CSVs replay the same records as derived-balance.util so exports reconcile to the screen; loans (no anchor) back-solve the opening from remainingBalance.
 - Rule: never trigger downloads with `<a download>` directly — always go through `deliverTextFile` / `deliverDataUrlFile`.
+
+## 2026-11-29 — P-10: card row labels and "Pay bill" prefill
+- Display/prefill only; balance maths unchanged. New card payments start at bill due (total if 0) via `debtPaymentPrefill` in `credit-card-cycle.ts`; loans and payment edits unchanged.
+- Collapsed row hides "Bill due" for cards without a bill day (no bill exists), matching the pay-by badge.
