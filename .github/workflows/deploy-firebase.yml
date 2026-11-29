@@ -5,7 +5,72 @@ on:
     branches: [main]
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            personal-finance-pwa/package-lock.json
+            personal-finance-pwa/functions/package-lock.json
+
+      - name: Install dependencies
+        working-directory: personal-finance-pwa
+        run: npm ci
+
+      - name: Install Firebase Functions dependencies
+        working-directory: personal-finance-pwa/functions
+        run: npm ci
+
+      # Excluded specs: all four fail locally on unchanged app code. Remove each
+      # from --exclude once fixed.
+      # - local-notification.service.spec.ts and ai-insight.service.spec.ts: fail to
+      #   load (relative vi.mock, rejected by the Angular unit-test builder).
+      # - local-notification.service.e2e.spec.ts: "should load preferences from
+      #   storage on initialization" fails, plus 30 unhandled errors
+      #   (storageService.get is not a function).
+      # - no-localstorage.spec.ts: subscription.service.ts:74 calls
+      #   localStorage.getItem. While excluded, new direct localStorage use is not caught.
+      - name: Run app unit tests
+        working-directory: personal-finance-pwa
+        run: |
+          npx ng test --watch=false \
+            --exclude src/app/core/services/local-notification.service.spec.ts \
+            --exclude src/app/core/services/local-notification.service.e2e.spec.ts \
+            --exclude src/app/core/services/ai-insight.service.spec.ts \
+            --exclude src/app/no-localstorage.spec.ts
+
+      - name: Run Firebase Functions tests
+        working-directory: personal-finance-pwa
+        run: npx vitest run functions/src
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install Firebase CLI
+        run: npm install -g firebase-tools@15
+
+      - name: Run Firestore rules tests
+        working-directory: personal-finance-pwa
+        run: npm run test:rules
+
+  # E2E (e2e.yml) does not gate deploy yet: it failed in a local run, without
+  # Firebase emulators, on unchanged app code.
+  # Failing test: e2e/tests/14-reminders.spec.ts, "TC-REM-01 - Reminders list
+  # renders with add affordance" (empty state / list never becomes visible).
+  # Result: 165 passed, 38 skipped, 1 failed. Not yet checked with emulators. Once
+  # it passes, add an E2E job here and to deploy's `needs`.
+
   deploy:
+    needs: test
     runs-on: ubuntu-latest
 
     steps:
