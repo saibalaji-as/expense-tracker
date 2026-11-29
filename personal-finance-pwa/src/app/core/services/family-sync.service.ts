@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, inject, isDevMode, signal } from '@angular/core';
 import { Subject, Observable } from 'rxjs';
 import { AuthService } from './auth.service';
 import { StorageService } from './storage.service';
@@ -137,8 +137,10 @@ export class FamilySyncService {
           console.warn('[FamilySyncService] Family doc listener error:', err);
         });
 
-        console.log('[FamilySyncService] Ledger listener attached for family:', familyId,
-          '(persisted copy:', this.#ledgerCopy.size, 'records, primed:', this.#primed, ')');
+        if (isDevMode()) {
+          console.log('[FamilySyncService] Ledger listener attached for family:', familyId,
+            '(persisted copy:', this.#ledgerCopy.size, 'records, primed:', this.#primed, ')');
+        }
         attachLedgerListener();
       } catch (err) {
         console.warn('[FamilySyncService] startListening failed:', err);
@@ -352,7 +354,9 @@ export class FamilySyncService {
       for (const item of legacy.debts ?? []) {
         ops.push({ type: 'debt', id: item.id, payload: item, deleted: false });
       }
-      console.log('[FamilySyncService] Migrating legacy family state →', ops.length, 'ledger records.');
+      if (isDevMode()) {
+        console.log('[FamilySyncService] Migrating legacy family state →', ops.length, 'ledger records.');
+      }
       await this.commitRecords(familyId, ops, writer);
     } catch (err) {
       // Non-fatal: each device's diff push re-uploads its local state anyway.
