@@ -3098,3 +3098,9 @@ Full cancel-at-cycle-end subscription flow for Razorpay Pro users.
 - Rejected: adding @capacitor/filesystem + @capacitor/share (two deps + sync for ~100 lines of native code; repo already uses in-house plugins); share-sheet-only (user explicitly wanted to *see the file*).
 - Account CSVs replay the same records as derived-balance.util so exports reconcile to the screen; loans (no anchor) back-solve the opening from remainingBalance.
 - Rule: never trigger downloads with `<a download>` directly — always go through `deliverTextFile` / `deliverDataUrlFile`.
+
+## 2026-11-29 — E-01: gate deploys on tests
+- `deploy` now needs a `test` job (app unit, functions, rules tests).
+- E2E not gated: TC-REM-01 fails on unchanged app code (local run, no emulators because of Java 17).
+- 4 unit specs that fail on unchanged code are excluded rather than fixed (out of E-01 scope).
+- Workflow not yet run on GitHub; rules tests not run locally; actionlint not installed.
