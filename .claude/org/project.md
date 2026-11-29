@@ -11,7 +11,7 @@ Angular PWA in `personal-finance-pwa/` (Capacitor for Android, native Android wi
 
 ## Where things live
 - Code: `personal-finance-pwa/` (app) and `personal-finance-pwa/functions/` (Cloud Functions)
-- Project memory (read before code changes): `ai/CODE_MAP.md` first, then `ai/PROJECT_CONTEXT.md` and `ai/AI_RULES.md` for substantial changes. Status: `ai/CURRENT_STATE.md`. History: search `ai/TASK_HISTORY.md` with `rg`, never read it in full.
+- Project memory (read before code changes): `ai/CODE_MAP.md` first, then `ai/PROJECT_CONTEXT.md` and `ai/AI_RULES.md` for substantial changes. Status: `ai/CURRENT_STATE.md` (under 120 lines, open items only, no history). Frozen history: search `ai/archive/TASK_HISTORY.md` with `grep`, never read it in full or append to it.
 - Live code intelligence: Graphify (`graphify query`, `graphify explain`, `graphify affected`). See the repo's CLAUDE.md.
 - Plans (separate repo, start Claude with `--add-dir ../msp-plan`): `../msp-plan/docs/spenza/`
 - **Backlog / flaws register (single backlog):** `../msp-plan/docs/spenza/02-flaws.md` (IDs B-xx and others)
@@ -42,7 +42,7 @@ For specific thresholds, formulas and settings, use the fast index in `ai/CODE_M
 - Claims about the code must cite a file. Re-verify a flaw against the current code before changing its status.
 - Never rename the storage keys listed in `ai/AI_RULES.md` (for example `gapi_access_token`); the Android widget reads them.
 - Never commit credentials, service-account JSON, `google-services.json`, keystores or `sha-keys.md`.
-- After a major task, update `ai/CURRENT_STATE.md` briefly and append a short entry to `ai/TASK_HISTORY.md`, as CLAUDE.md says.
+- Update `ai/CURRENT_STATE.md` only when open items change (under 120 lines, no history); record what changed and why in the commit message, PR description, and flaws backlog (`../msp-plan/docs/spenza/02-flaws.md`), and put lasting rules in `ai/AI_RULES.md` (never append to `ai/archive/TASK_HISTORY.md`).
 - After code changes, run `graphify update .` (AST only, no API cost).
 - If tests or the build were not run, say so explicitly in the report.
 

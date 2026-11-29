@@ -1,6 +1,6 @@
 # Credit Card Feature — BA Analysis & Spec (2026-07-03)
 
-> **Status: IMPLEMENTED 2026-07-03** — all corrections 1–8, the reminder ladder, and ideas 1–2 (last-4 match, utilization). Ideas 3–6 (interest-saved framing, cycle summary, bill-paid streak, Pro hooks) remain open. See `ai/TASK_HISTORY.md` 2026-07-03 for decisions. Native Gradle build not run in this environment — build locally before shipping.
+> **Status: IMPLEMENTED 2026-07-03** — all corrections 1–8, the reminder ladder, and ideas 1–2 (last-4 match, utilization). Ideas 3–6 (interest-saved framing, cycle summary, bill-paid streak, Pro hooks) remain open. See `ai/archive/TASK_HISTORY.md` 2026-07-03 for decisions. Native Gradle build not run in this environment — build locally before shipping.
 
 ## What already works (verified in code)
 

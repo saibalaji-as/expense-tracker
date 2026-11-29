@@ -10,7 +10,7 @@ For small, isolated tasks, read only the relevant sections of those files.
 
 Use these as targeted lookups:
 - `ai/CURRENT_STATE.md`: check active bugs, blockers, unfinished work, and immediate next steps when relevant.
-- `ai/TASK_HISTORY.md`: search with `rg` when historical reasoning, prior fixes, or rejected approaches matter. Do not read the full archive by default.
+- `ai/archive/TASK_HISTORY.md`: frozen historical archive; search with `grep` when old reasoning, prior fixes, or rejected approaches matter. Do not read it in full or append to it.
 - `ai/ACCOUNT_BALANCES_DEBT_EMI_PLAN.md`: read only for finance-account or debt/EMI planning work.
 - `drive-ai.md`: maintenance guide for the memory system; do not load for normal feature work.
 
@@ -21,10 +21,10 @@ On a fresh clone or second machine, run `./scripts/setup-ai-context.sh` once to 
 local Graphify integration. Future `git pull` merges refresh the local graph through a machine-local hook.
 
 After major tasks:
-- Update `ai/CURRENT_STATE.md` with concise active status only.
-- Append a brief decision-oriented entry to `ai/TASK_HISTORY.md`.
+- Update `ai/CURRENT_STATE.md` only when open items change; keep it under 120 lines and hold no history.
+- Record what changed and why in the commit message, PR description, and flaws backlog (`../msp-plan/docs/spenza/02-flaws.md`); never append to `ai/archive/TASK_HISTORY.md`.
 - Update `ai/PROJECT_CONTEXT.md` only when stable architecture, data flow, integrations, or business rules change.
-- Update `ai/AI_RULES.md` only when a durable engineering rule emerges.
+- Update `ai/AI_RULES.md` when a lasting engineering rule emerges.
 - Do not copy Graphify output, touched-file inventories, or long verification logs into startup memory.
 
 ## graphify

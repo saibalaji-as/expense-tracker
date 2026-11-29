@@ -994,7 +994,8 @@ expense-tracker/
 ├── README.md · TEST_CASES.md
 ├── ai/                           ← curated project memory
 │   ├── CODE_MAP.md               ← navigation index (where to change what)
-│   ├── PROJECT_CONTEXT.md · CURRENT_STATE.md · TASK_HISTORY.md · AI_RULES.md
+│   ├── PROJECT_CONTEXT.md · CURRENT_STATE.md · AI_RULES.md
+│   └── archive/TASK_HISTORY.md   ← frozen historical archive (grep only)
 ├── docs/                         ← feature specs and launch checklists
 ├── tech-stack-docs/              ← per-technology deep dives (00–10)
 ├── graphify-out/                 ← generated code-knowledge graph
@@ -1059,7 +1060,7 @@ Property-based testing (`fast-check`) backs the settlement and merge algorithms.
 7. **Local durability before the network.** Always.
 8. **Pro gates on both sides.** Client for UX, server for security.
 9. **Money maths lives in `core/utils/`** and has a spec. Change one, update the other.
-10. **After a change:** run `graphify update .`, update `ai/CURRENT_STATE.md`, append to `ai/TASK_HISTORY.md`.
+10. **After a change:** run `graphify update .`, update `ai/CURRENT_STATE.md` only if open items changed (under 120 lines, no history), add any lasting rules to `ai/AI_RULES.md`, and record what changed and why in the commit message, PR description, and `../msp-plan/docs/spenza/02-flaws.md` (never append to `ai/archive/TASK_HISTORY.md`).
 
 Before editing anything shared, walk the change-safety checklist in [`ai/CODE_MAP.md` §14](./ai/CODE_MAP.md).
 

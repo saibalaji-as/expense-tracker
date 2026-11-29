@@ -1,14 +1,13 @@
 # Spenza — Code Map (AI navigation memory)
 
 > **Purpose.** This file exists so an AI assistant (or a new engineer) can locate the exact
-> file and line to change *before* reading any source. It is a lookup index, not a tutorial.
+> file and symbol to change *before* reading any source. It is a lookup index, not a tutorial.
 > Read `ai/PROJECT_CONTEXT.md` for stable architecture/product decisions, `ai/CURRENT_STATE.md`
 > for open work, `APPLICATION_GUIDE.md` for the human-readable product guide.
 >
-> **Rule of use:** find the anchor here → open only that file/region → verify → change.
-> Line numbers drift; treat them as *seek hints*, then confirm with `grep -n`.
+> **Rule of use:** find the symbol anchor here → confirm with `grep -n` → open only that region → change.
 >
-> Last full sweep: 2026-09-02.
+> Last full sweep: 2026-09-02 (line-number anchors replaced with symbols on 2026-11-29).
 
 ---
 
@@ -18,10 +17,10 @@
 |---|---|
 | Where is the app? | `personal-finance-pwa/` (repo root also holds `ai/`, `docs/`, `tech-stack-docs/`, `netlify.toml`) |
 | Framework | Angular 21, **standalone components, zoneless, signals**, hash routing |
-| State | ONE store: `src/app/core/services/expense-store.service.ts` (`@ngrx/signals` signalStore, ~3.4k lines) |
+| State | ONE store: `src/app/core/services/expense-store.service.ts` (`@ngrx/signals` `ExpenseStore = signalStore(...)`) |
 | Source of truth | **Google Drive JSON** (`spenza-backup.json`) + **Firestore** (family ledger, circles, subscription, reminders, FCM) |
 | Backend | Firebase Functions in `personal-finance-pwa/functions/` (Node 22, 32 exports) |
-| Native | Capacitor Android in `personal-finance-pwa/android/` (25 Java files, 3 custom plugins, 2 home-screen widgets) |
+| Native | Capacitor Android in `personal-finance-pwa/android/` (custom plugins, 2 home-screen widgets) |
 | Auth | `auth.service.ts` — the ONLY owner of Google token + Firebase Auth state |
 | Money rules | Category table in `core/models/category-definitions.ts`; settlement maths in `core/utils/circle-settlement.ts`; card maths in `core/utils/credit-card-*.ts` |
 
@@ -55,159 +54,150 @@
 | `/family-setup` | `features/family-setup/family-setup.component.ts` | auth, setup | |
 | `/subscribe` | `features/subscribe/subscribe.component.ts` | `webOnlyGuard` (native → `/settings`) | public on web |
 | `/auth/callback` | `features/auth/auth-callback.component.ts` | **public** | |
-| `/privacy`, `/terms` | `features/privacy|terms/*.component.ts` | **public** | |
+| `/privacy`, `/terms` | `features/privacy\|terms/*.component.ts` | **public** | |
 | `**` | → `/daily` | | |
 
-**Add a route:** `app.routes.ts` + `shared/components/bottom-nav/bottom-nav.component.ts` (if it needs a tab).
-**Change the income gate:** `core/guards/setup-income-gate.ts:1` (`INCOME_GATED_ROUTES = {/daily,/monthly,/dashboard}`).
+**Add a route:** `app.routes.ts` + `shared/components/bottom-nav/bottom-nav.component.ts` / `shared/components/app-shell/app-shell.component.ts` (if it needs a tab).
+**Change the income gate:** `core/guards/setup-income-gate.ts` (`INCOME_GATED_ROUTES = {/daily,/monthly,/dashboard}`).
 **Change Pro gating on a route:** add `canActivate: [subscriptionGuard], data: { requiresPro: true }`.
 
 ---
 
-### 1b. Screen anchors (the lines you actually reach for)
+### 1b. Screen anchors (symbols to seek)
 
-| Screen | File | Key anchors |
+| Screen | File | Key symbols |
 |---|---|---|
-| **Daily** 3416 ln | `features/daily-expense/daily-expense.component.ts` | form :1421 · categories :1434 · visible chips :1626 · daily budget :1715 · per-cat limit :2074 · receipt select/validate :2245 · apply extraction :2279 · editor (rotate/crop/enhance) :2349–2662 · upload :2532 · split bill :2702–2785 · `onSubmit` :2835 · create :2885 · split create :2958 · update :3033 · delete :3377 · voice :3241 · `canManageEntry` :3109 · actor :1528 |
-| **Settings** 2958 ln | `features/settings/settings.component.ts` | theme/palette/style :1596–1616 · AI keys :1803/:1818 · push :2008 · daily reminder :2119 · salary :2225/:2260 · budget warnings :2280 · spend prompts :2057 · export :2335 · restore parse :2409 · clear local :2458 · delete account :2474/:2508 · mode switch + merge :2672/:2697 · family invite :2848 · leave :2890 · legal :2941 |
-| **Finances** 2223 ln | `features/finances/finances.component.ts` | **layout:** filter chips :349 (`sectionTabs` :1298 · `showSection` :1385) · collapsible rows `data-testid="finance-{account,card,debt}-item"` :391/:571/:1013 (`toggleExpanded` :1410; keys `account:<id>` / `debt:<id>`) · history preview `historyPreview` :1429 · forms :1316–1380 · saveAccount :1652 · saveDebt :1604 · saveCreditCard :1537 · utilisation :1599 · payments :1740/:1889 · account adjust :1787 · card adjust :2042 · refund match :1981 · cycle :1998 · open statement :2011 · reconcile :2122/:2140 |
-| **Dashboard** 1681 ln | `features/dashboard/dashboard.component.ts` | quick stats :635–651 · net worth :663 · weekly summary :690 · forecast :704 · local insights :718 · AI payload builders :963–1245 · AI flow :1247–1438 · limit warnings :1446 · charts :1503/:1554/:1607/:1637 · Pro modal :1418 |
-| **Monthly** 859 ln | `features/monthly-expense/monthly-expense.component.ts` | totals :440–478 · trends :483/:494 · donut :514/:570 · month nav guards :641 · per-cat maths :723–750 · sparklines :757/:795/:827 |
-| **Limits** 759 ln | `features/expense-limit/expense-limit.component.ts` | form :443 · balanced check :505 · amounts :691 · running total :700 · savings % :708 · save :590 · hydrate :627 · execute :720 |
-| **Circle detail** 1265 ln | `features/splits/circle-detail.component.ts` | tabs :719 · balances/transfers :746–767 · form validity :897 · saveExpense :909 · bill upload :951 · members :1050–1180 · settle :1250 · share :1227 |
-| **Splits list** 290 ln | `features/splits/splits-list.component.ts` | pending-join resume :221 · join code :242 · member chips cap 19 :255 · create :270 |
-| **Join circle** 203 ln | `features/splits/join-circle.component.ts` | auth-park :150 · error mapping :173 · claim-vs-new payload :190 |
-| **Welcome** (public) 1021 ln | `features/welcome/welcome.component.ts` | landing tokens `:host` :56 · features :828 · pricing :882–897 · FAQ :899 · **Google data-use disclosure** tmpl :733–775 · reveal/count-up :936 · `scrollTo` :992 |
-| **Auth callback** 979 ln | `features/auth/auth-callback.component.ts` | **`onSignIn()` :914** (post-login routing :928–937, error mapping :939) · account-switch wipe :953 · decorative mock :755–793 |
-| **Notifications inbox** 1175 ln | `features/notifications/notifications.component.ts` | comment chips computed :589 · openLog (create) :745 · openEdit (entry / debt payment) :770 · historyAction (edit / log-again / log) :817 · voice smart-fill + dictation :867 · saveLog :959 · `commitLocally` (waits for local durability, claims inbox item same tick, restores on failure) :1005 · saveExpense :1022 · updateExpense :1048 · saveIncome :1069 · saveCcPayment (**caps at outstanding**) :1092 · updateCcPayment :1117 |
-| **Reminder form** 631 ln | `features/reminders/reminder-form.component.ts` | Pro gate `setType` :380 + AI downgrade :440 · form :321 · `canSave` :337 · voice :394–467 · geocode (Nominatim) :470 · map :501–583 · save :587 |
-| **Reminder list** 212 ln | `features/reminders/reminder-list.component.ts` | tabs :152 · complete :182 · delete :193 |
-| **Family setup** 349 ln | `features/family-setup/family-setup.component.ts` | **owner Pro gate :219** · go-Pro :241 · copy code :260 · partner join + error map :276–308 · owner flow :310 · invite :332 |
-| **Mode selection** 122 ln | `features/mode-selection/mode-selection.component.ts` | re-entry guard :88 · single :94 · **family Pro gate :107** (does *not* set mode — family-setup does) |
-| **Subscribe** 232 ln | `features/subscribe/subscribe.component.ts` | plans from `PRICING_PLANS` (payment.service.ts) :142 · handoff redeem :168 · upgrade mode :176 · restore :197 · pay :214 |
+| **Daily** | `features/daily-expense/daily-expense.component.ts` | `form` · `categoryDefs` · `visibleCategories` · `dailyBudget` · `calculateDailyLimit` · `prepareReceiptFile` · `applyReceiptExtraction` · `rotateReceiptEditor` / `applyReceiptEditor` · `tryUploadSelectedReceipt` · `splitBillMode` / `splitBillValid` · `onSubmit` · `createEntry` · `createSplitEntries` · `updateEntry` · `#executeDeleteEntry` · `startVoiceRecording` · `canManageEntry` · `activityActor` |
+| **Settings** | `features/settings/settings.component.ts` | `themeOptions` / `styleOptions` / `paletteOptions` · `onAiProviderChange` / `onSaveAiKeys` · `onNotificationToggle` · `onDailyReminderToggle` · `salaryDayOptions` / `onSalaryReminderToggle` · `onBudgetWarningsToggle` · `onSpendPromptToggle` · `onExportBackupJson` · `parseBackupDocument` · `onClearConfirmed` · `openDeleteAccountWarning` / `executeDeleteAccount` · `onSwitchBackupMode` / `onSwitchModeConfirmed` · `onGenerateInvite` · `onLeaveFamily` / `onLeaveFamilyConfirmed` · legal links in template |
+| **Finances** | `features/finances/finances.component.ts` | **layout:** `sectionTabs` · `showSection` · collapsible rows `data-testid="finance-{account,card,debt}-item"` (`toggleExpanded`; keys `account:<id>` / `debt:<id>`) · `historyPreview` · forms `accountForm` / `debtForm` / `cardForm` / `paymentForm` / `cardAdjustmentForm` · `saveAccount` · `saveDebt` · `saveCreditCard` · `startDebtPayment` / `saveDebtPayment` · `startAdjustment` / `saveAdjustment` · `startCardAdjustment` / `saveCardAdjustment` · `refundMatchCandidates` · `openStatement` · `resolveDiscrepancy` / `resolveCardDiscrepancy` |
+| **Dashboard** | `features/dashboard/dashboard.component.ts` | quick stats (`sumEntries`) · `hasNetWorthData` · `weeklyInsightSummary` · `monthlyForecast` · `localInsightSections` · AI payload builders (`aiInsightPayload`, `budgetUsage`, `budgetIntent`) · AI flow (`onGenerateAiInsights`, `refreshAiInsights`, `scrollToGeminiInsights`) · `categoryLimitWarnings` · charts (`computeYtdDailyData`, `computeMonthlyTypeBreakdown`, `computeSixMonthComparison`, `computeBudgetRuleChartData`) · `#openNativeSubscribePage` |
+| **Monthly** | `features/monthly-expense/monthly-expense.component.ts` | `totalSpent` / `totalLimit` / `netSavings` · `spentTrend` / `savingsTrend` · `donutChartData` / `donutLegend` · `navigateToMonthOffset` · `getSpentForCat` / `getLimitForCat` / `getPct` / `isOver` · sparklines (`getSparklineData` / `getTotalSpendingSparklineData` / `getSavingsSparklineData`) |
+| **Limits** | `features/expense-limit/expense-limit.component.ts` | `form` · `isAllocationBalanced` · `recalculateAmounts` · `updateRunningTotal` · `getSavingsPercentage` · `onSave` · `#populateFromStore` · `executeSave` |
+| **Circle detail** | `features/splits/circle-detail.component.ts` | `tabs` · `balances` / `familyBalances` / `transfers` · `formAmount` / `saveExpense` · `#uploadBill` · `addMember` / `removeMember` / `saveMemberName` / `assignFamily` · `settleCircle` · `shareSummary` |
+| **Splits list** | `features/splits/splits-list.component.ts` | `ngOnInit` (pending-join resume) · `joinCode` · `memberChips` (cap 19) · `createCircle` |
+| **Join circle** | `features/splits/join-circle.component.ts` | `ngOnInit` (auth-park + error mapping) · `preview` / `selectedSeat` / `join` |
+| **Welcome** (public) | `features/welcome/welcome.component.ts` | landing styles `:host` · `features` · `freeFeatures` / `proFeatures` · `faqs` · **Google data-use disclosure** (`scrollTo('data-use')`) · `ngOnInit` (reveal/count-up) · `scrollTo` |
+| **Auth callback** | `features/auth/auth-callback.component.ts` | **`onSignIn`** (post-login routing + `MissingDriveScopeError` / 403 mapping) · `resetAccountScopedLocalState` · `feed` / `pool` |
+| **Notifications inbox** | `features/notifications/notifications.component.ts` | `commentSuggestions` · `openLog` / `openEdit` / `historyAction` (template/handlers) · `applyVoiceExpense` · `saveLog` · `commitLocally` (waits for local durability, claims inbox item same tick, restores on failure) · `saveExpense` · `updateExpense` · `saveIncome` · `saveCcPayment` (**caps at outstanding**) · `updateCcPayment` |
+| **Reminder form** | `features/reminders/reminder-form.component.ts` | Pro gate `setType` + `applyVoiceTranscript` AI downgrade · `form` · `canSave` · `searchLocation` (Nominatim) · `#initMap` / `#reverseGeocodeName` · `save` |
+| **Reminder list** | `features/reminders/reminder-list.component.ts` | `activeTab` · `complete` · `remove` |
+| **Family setup** | `features/family-setup/family-setup.component.ts` | **owner Pro gate** (`step` `'owner-paywall'`) · `onGoToPro` · `onCopyCode` · `onPartnerJoin` · `#createInviteAndFinish` |
+| **Mode selection** | `features/mode-selection/mode-selection.component.ts` | `ngOnInit` (re-entry guard) · `onSelectSingle` · **family Pro gate** `onSelectFamily` (does *not* set mode — family-setup does) |
+| **Subscribe** | `features/subscribe/subscribe.component.ts` | `plans` from `PRICING_PLANS` (`payment.service.ts`) · `ngOnInit` (handoff redeem + `isUpgradeMode`) · `restore` · `pay` |
 
 ---
 
-## 2. Startup sequence — `src/app/app.ts` (662 lines)
+## 2. Startup sequence — `src/app/app.ts`
 
-Constants: `LOADING_TIMEOUT_MS = 30000` :18 · `DRIVE_POLL_INTERVAL_MS = 30000` :19 · `BOOTSTRAP_RETRY_DELAYS_MS = [750, 2000]` :20
+Constants: `LOADING_TIMEOUT_MS = 30000` · `DRIVE_POLL_INTERVAL_MS = 30000` · `BOOTSTRAP_RETRY_DELAYS_MS = [750, 2000]`
 
-| Step | Line | What |
+| Step | Symbol | What |
 |---|---|---|
-| `ngOnInit` | :545 | watchdog, diagnostics, `driveError$` subscription, visibility/focus/online/resume listeners, native taps, `bootstrapData()` |
-| `bootstrapData` | :126 | the real boot |
-| ↳ await session + backup-mode cache | :128 | `Promise.all([authService.sessionRestored, backupModeService.initialized])` |
-| ↳ start subscription listener | :137 | must run before any guard fires |
-| ↳ silent token renewal (native, **not awaited**) | :170 | biggest startup-latency fix; handed to background bootstrap |
-| ↳ **fast path**: cached startup | :176 | `tryLoadCachedStartupData()` :287 → render from `spenza_drive_backup_snapshot_v1`, then `bootstrapDriveInBackground()` |
-| ↳ interactive token needed | :202 | → `/auth/callback` unless on a public page |
-| ↳ load Drive config (retried) | :223 | 403 ⇒ `clearToken()` + `/auth/callback` (re-auth, **not** new-user flow) |
-| ↳ mode routing | :242 | `null` → `/mode-select`; family w/o ids → `/family-setup` |
-| ↳ owner Pro gate | :258 | family **owners** only; partners are free by design |
-| ↳ load Drive backup | :273 | `expenseStore.loadFromDrive()` |
-| ↳ family sync + poll + redirect | :281 | |
-| `bootstrapDriveInBackground` | :332 | cached fast-path continuation; family sync started in `finally` regardless |
-| `withBootstrapRetries` | :387 | 3 attempts, 750/2000 ms; **bails on 403** |
-| `redirectAfterDataAvailable` | :298 | income gate + native cold-start `/` → `/daily` |
-| `tryStartFamilySync` | :407 | restarts if "connected but stale >2 min" |
-| `startDrivePollLoop` | :430 | 30 s, only with a `driveFileId` |
-| `resumeHandler` | :473 | **200 ms debounce** across visibility+focus+resume (3 concurrent `ensureToken()` = 3 Google pickers) |
-| `mapDriveErrorToMessage` | :522 | 401/403/404/network copy |
+| `ngOnInit` | `ngOnInit` | watchdog, diagnostics, `driveError$` subscription, visibility/focus/online/resume listeners, native taps, `bootstrapData()` |
+| `bootstrapData` | `bootstrapData` | the real boot |
+| ↳ await session + backup-mode cache | `authService.sessionRestored` / `backupModeService.initialized` | `Promise.all([...])` |
+| ↳ start subscription listener | `subscriptionService.startListening` | must run before any guard fires |
+| ↳ silent token renewal (native, **not awaited**) | `authService.getTokenSilent()` | biggest startup-latency fix; handed to background bootstrap |
+| ↳ **fast path**: cached startup | `tryLoadCachedStartupData` | render from `spenza_drive_backup_snapshot_v1`, then `bootstrapDriveInBackground()` |
+| ↳ interactive token needed | `authService.ensureToken` | → `/auth/callback` unless on a public page (`isPublicPage`) |
+| ↳ load Drive config (retried) | `backupModeService.loadFromDrive` | 403 ⇒ `clearToken()` + `/auth/callback` (re-auth, **not** new-user flow) |
+| ↳ mode routing | `backupModeService.getMode` | `null` → `/mode-select`; family w/o ids → `/family-setup` |
+| ↳ owner Pro gate | `subscriptionService.isPro` | family **owners** only; partners are free by design |
+| ↳ load Drive backup | `expenseStore.loadFromDrive` | |
+| ↳ family sync + poll + redirect | `tryStartFamilySync` / `startDrivePollLoop` / `redirectAfterDataAvailable` | |
+| `bootstrapDriveInBackground` | `bootstrapDriveInBackground` | cached fast-path continuation; family sync started in `finally` regardless |
+| `withBootstrapRetries` | `withBootstrapRetries` | 3 attempts, 750/2000 ms (`BOOTSTRAP_RETRY_DELAYS_MS`); **bails on 403** |
+| `redirectAfterDataAvailable` | `redirectAfterDataAvailable` | income gate + native cold-start `/` → `/daily` |
+| `tryStartFamilySync` | `tryStartFamilySync` | restarts if "connected but stale >2 min" |
+| `startDrivePollLoop` | `startDrivePollLoop` | 30 s, only with a `driveFileId` |
+| `resumeHandler` | `resumeHandler` | **200 ms debounce** across visibility+focus+resume (3 concurrent `ensureToken()` = 3 Google pickers) |
+| `mapDriveErrorToMessage` | `mapDriveErrorToMessage` | 401/403/404/network copy |
 
-**Change startup timeout** → :18. **Change poll interval** → :19. **Change what a 403 does at boot** → :223–238.
+**Change startup timeout** → `LOADING_TIMEOUT_MS`. **Change poll interval** → `DRIVE_POLL_INTERVAL_MS`. **Change what a 403 does at boot** → `bootstrapData` (`driveError` / 403 branch).
 
 ---
 
-## 3. The store — `core/services/expense-store.service.ts` (3388 lines)
+## 3. The store — `core/services/expense-store.service.ts`
 
 The single largest and most important file. Everything money-related flows through it.
 
 ### Module-level exports
-| Symbol | Line |
-|---|---|
-| storage key constants | :52–64 |
-| `LocalBackupSnapshot` (interface) | :81 |
-| widget queue item types | :98–143 |
-| `driveError$` (Subject) | :149 |
-| `noCcAccountForExpense$` (Subject) | :152 |
-| `widgetCircleExpensePending$` (ReplaySubject 100) | :168 |
-| `ExpenseState` (interface) | :172–197 |
-| `ExpenseStore = signalStore(...)` | :199 |
-| `withState` defaults | :203–224 |
-| `withComputed` | :225–382 |
-| `withMethods` (deps :385–391) | :384 |
+- Storage key constants: `LOCAL_BACKUP_CACHE_KEY`, `WIDGET_EXPENSE_QUEUE_KEY`, `PENDING_CC_SELECTION_KEY`, `PENDING_DELETES_KEY`, `PENDING_VERIFY_KEY`, `BALANCE_RECONCILIATION_KEY`, `CARD_RECONCILIATION_KEY`, `CARD_STATEMENT_DETECTIONS_KEY`
+- Interfaces/types: `LocalBackupSnapshot`, `WidgetExpenseQueueItem`, `WidgetCircleExpensePush`, `ExpenseState`
+- Subjects: `driveError$` (`Subject`), `noCcAccountForExpense$` (`Subject`), `widgetCircleExpensePending$` (`ReplaySubject(100)`), `cardStatementAutoConfirmed$` (`Subject`)
+- Store definition: `ExpenseStore = signalStore(...)`, `withState`, `withComputed`, `withMethods`
 
-### State (`ExpenseState`, :172)
-`entries` · `limits` · `accounts` · `accountAdjustments` · `debts` · `debtPayments` · `debtAdjustments` · `monthlyIncome` · `selectedMonth` (`YYYY-MM`) · `syncStatus` (`idle|syncing|error`) · `isOffline` · `driveFileId` · `receiptFolderId` · `lastKnownDriveModifiedTime` · `pendingSyncIds` :188 (drives the "Syncing" chip) · `pendingCcExpenses` :190 · `balanceDiscrepancies` :192 · `cardOutstandingDiscrepancies` :194
+### State (`ExpenseState`)
+`entries` · `limits` · `accounts` · `accountAdjustments` · `debts` · `debtPayments` · `debtAdjustments` · `monthlyIncome` · `selectedMonth` (`YYYY-MM`) · `syncStatus` (`idle|syncing|error`) · `isOffline` · `driveFileId` · `receiptFolderId` · `lastKnownDriveModifiedTime` · `pendingSyncIds` (drives the "Syncing" chip) · `pendingCcExpenses` · `balanceDiscrepancies` · `cardOutstandingDiscrepancies` · `cardStatementDetections`
 
 ### Computed signals
-`todayEntries` :227 · `selectedMonthEntries` :233 · `limitMap` :239 · `budgetRuleSummary` :248 (uncategorised falls back to `Buffer` :279) · `activeAccounts` :330 · `defaultAccount` :332 · `totalAssets` :337 · `activeDebts` :343 · `totalLiabilities` :345 · `netWorth` :351 · `activeDebtCount` :360 · `nextDebtDue` :364
+`expenseEntries` (`expenseOnlyEntries`) · `todayEntries` · `selectedMonthEntries` · `limitMap` · `budgetRuleSummary` (uncategorised falls back to `Buffer`) · `activeAccounts` · `defaultAccount` · `totalAssets` · `activeDebts` · `totalLiabilities` · `netWorth` · `activeDebtCount` · `nextDebtDue`
 
 ### Closure state (the concurrency machinery)
-`localRevision` :393 · `persistedRevision` :394 · `persistQueue` :395 · `syncDriveDebounceTimer` :396 · `backgroundFlushTimer` :400 · `backgroundFlushAttempts` :401 · `BG_FLUSH_BASE_MS = 5000` :404 · `BG_FLUSH_MAX_MS = 5 min` :405 · `applyingRemote` :406 · `familyPushPending` :409 · `ledgerReconcileTimer` :411 · `pendingDeletes` Set :417 · `pendingVerify` Set :464 · `widgetFlushInFlight` :1071
+`localRevision` · `persistedRevision` · `persistQueue` · `syncDriveDebounceTimer` · `backgroundFlushTimer` · `backgroundFlushAttempts` · `BG_FLUSH_BASE_MS = 5000` · `BG_FLUSH_MAX_MS = 5 * 60 * 1000` · `applyingRemote` · `familyPushPending` · `ledgerReconcileTimer` · `pendingDeletes` Set · `pendingVerify` Set · `widgetFlushInFlight`
 
 ### Methods by concern
-**Entries** — `addEntry` :1783 · `addEntries` :1827 · `updateEntry` :2949 · `deleteEntry` :2923 · `setSelectedMonth` :1968 · `setLimitsAndIncome` :2040 · `importFromSheets` :1977 · `restoreFromBackupDocument` :2001
-**Accounts** — `addAccount` :2045 · `updateAccount` :2080 · `setDefaultAccount` :2114 · `adjustAccountBalance` :2132 · `deleteAccount` :2232 · `reconcileAccountBalance` :2187
-**Debts / cards** — `addDebt` :2336 · `updateDebt` :2408 · `deleteDebt` :2596 · `recordDebtPayment` :2702 · `updateDebtPayment` :2784 · `deleteDebtPayment` :2868 · `recordDebtAdjustment` :2637 · `reconcileCardOutstanding` :2211
-**Statements** — `confirmCardStatement` · `saveStatementPdfCheck` · `resolveCardStatementDetection` · `processCardStatementDetections` (helpers `cardRecords` / `processStatementDetections` above `buildBackupDocument`) · computed `expenseEntries` (entries minus card bill payments — use it for every spending view). *Store line anchors below ~:700 shifted by roughly +250 on 2026-10-02 — confirm with `grep -n`.*
-**Persistence** — `loadFromDrive` :2986 · `persistToDrive` :3114 · `refreshFromDriveIfChanged` :3188 · `loadFromLocalCache` :1890 · `flushPendingChanges` :3225 · `hasUnsyncedChanges` :3239 · `clearLocalData` :1869 · `clearLocalBackupCache` :1886 · `patchDriveFileId` :3099 · `patchReceiptFolderId` :3103
-**Family sync** — `pushFamilyStateNow` :3215 · (private) `pushFamilyLedger` :1661 · `markLocalChangeAndPersist` :1729 · `mergeBackupDocumentForFamily` :1531 · `ledgerStateView` :1638 · `ledgerTombstonedDocIds` :1515 · delete flags :420/:433/:441/:448 · verify flags :467/:480/:487/:499
-**Local durability** — `writeSnapshotForRevision` :1925 (serialized by revision; clean write skipped if newer local change) · `writeDirtySnapshotNow` :1947 (called by `markLocalChangeAndPersist`, NOT queued behind Drive) · `whenLocallySaved()` :3539
-
-**Widget bridge** — `flushPendingWidgetExpenses` :1940 (inner :1080) · `listenForWidgetExpenses` :1950 · `normalizeWidgetQueueItem` :937 · `resolvePendingCcExpense` :2263
-**Reconciliation** — `derivedRecordsFromDoc` :725 · `normalizeAccountBalances` :731 · `captureBalanceDiscrepancies` :763 · `clearBalanceDiscrepancy` :778 · `normalizeCardOutstandings` :795 · `captureCardDiscrepancies` :832 · `clearCardDiscrepancy` :847
-**Delta helpers** — `roundMoney` :518 · `activityActor` :520 · `addAccountDelta` :545 · `accountDeltasForAddedEntries` :550 · `accountDeltasForEntryUpdate` :653 · `accountDeltasForDeletedEntry` :665 · `applyAccountDeltas` :673 · `debtChargesForAddedEntries` :559 · `applyDebtCharges` :570 · `addDebtDelta` :596 · `debtDeltasForEntryUpdate` :604 · `debtDeltasForDeletedEntry` :614 · `applyDebtDeltas` :627
-**Doc helpers** — `buildBackupDocument` :854 (self-heals balances :865 and card outstandings :871) · `isBackupDocument` :880 · `readLocalBackupSnapshot` :1393 · `snapshotMatchesActiveMode` :1426 · `writeLocalBackupSnapshot` :1450 · `refreshNativeExpenseWidget` :1475 · `preserveCachedFinanceArrays` :1485 · `dedupeExpensesById` :1558 · `applyBackupDocument` :1568 · `flushDirtyLocalSnapshot` :1628 · `scheduleBackgroundFlush` :1740 · `onSyncSucceeded` :1754
+- **Entries** — `addEntry` · `addEntries` · `updateEntry` · `deleteEntry` · `setSelectedMonth` · `setLimitsAndIncome` · `importFromSheets` · `restoreFromBackupDocument`
+- **Accounts** — `addAccount` · `updateAccount` · `setDefaultAccount` · `adjustAccountBalance` · `deleteAccount` · `reconcileAccountBalance`
+- **Debts / cards** — `addDebt` · `updateDebt` · `deleteDebt` · `recordDebtPayment` · `updateDebtPayment` · `deleteDebtPayment` · `recordDebtAdjustment` · `reconcileCardOutstanding`
+- **Statements** — `confirmCardStatement` · `saveStatementPdfCheck` · `resolveCardStatementDetection` · `processCardStatementDetections` (helpers `cardRecords`, `processStatementDetectionsInner`, `normalizeStatementDetection`) · computed `expenseEntries` (entries minus card bill payments — use it for every spending view)
+- **Persistence** — `loadFromDrive` · `persistToDrive` · `refreshFromDriveIfChanged` · `loadFromLocalCache` · `flushPendingChanges` · `hasUnsyncedChanges` · `clearLocalData` · `clearLocalBackupCache` · `patchDriveFileId` · `patchReceiptFolderId`
+- **Family sync** — `pushFamilyStateNow` · (private) `pushFamilyLedger` · `markLocalChangeAndPersist` · `mergeBackupDocumentForFamily` · `ledgerStateView` · `clearAckedDeleteFlags` · delete flags (`loadPendingDeletes` / `persistPendingDeletes` / `flagPendingDelete`) · verify flags (`loadPendingVerify` / `persistPendingVerify` / `flagPendingVerify` / `resolvePendingVerify`)
+- **Local durability** — `writeSnapshotForRevision` (serialized by revision via `snapshotWriteChain`; clean write skipped if newer local change) · `writeDirtySnapshotNow` (called by `markLocalChangeAndPersist`, NOT queued behind Drive) · `whenLocallySaved`
+- **Widget bridge** — `flushPendingWidgetExpenses` (`flushPendingWidgetExpensesInner`) · `listenForWidgetExpenses` · `normalizeWidgetQueueItem` · `resolvePendingCcExpense`
+- **Reconciliation** — `derivedRecordsFromDoc` · `normalizeAccountBalances` · `captureBalanceDiscrepancies` · `clearBalanceDiscrepancy` · `derivedOutstandingRecordsFromDoc` · `normalizeCardOutstandings` · `captureCardDiscrepancies` · `clearCardDiscrepancy`
+- **Delta helpers** — `roundMoney` · `activityActor` · `addAccountDelta` · `accountDeltasForAddedEntries` · `accountDeltasForEntryUpdate` · `accountDeltasForDeletedEntry` · `applyAccountDeltas` · `debtChargesForAddedEntries` · `applyDebtCharges` · `addDebtDelta` · `debtDeltasForEntryUpdate` · `debtDeltasForDeletedEntry` · `applyDebtDeltas`
+- **Doc helpers** — `buildBackupDocument` (self-heals balances via `normalizeAccountBalances` and card outstandings via `normalizeCardOutstandings`) · `isBackupDocument` · `readLocalBackupSnapshot` · `snapshotMatchesActiveMode` · `writeLocalBackupSnapshot` · `refreshNativeExpenseWidget` · `preserveCachedFinanceArrays` · `dedupeExpensesById` · `applyBackupDocument` · `flushDirtyLocalSnapshot` · `scheduleBackgroundFlush` · `onSyncSucceeded`
 
 ### Write path (memorise this)
 ```
 UI method → store method
-  → validate ALL deltas first (applyAccountDeltas :673 throws BEFORE any mutation)
+  → validate ALL deltas first (applyAccountDeltas throws BEFORE any mutation)
   → patchState
-  → markLocalChangeAndPersist() :1729
+  → markLocalChangeAndPersist()
        localRevision += 1
-       ├─ persistToDrive() :3114
-       │    persistQueue chain (serialised)  :3117
-       │    coalesce: persistedRevision >= revisionRequested → return  :3118
-       │    buildBackupDocument()  :3129
-       │    snapshot idsBeingPersisted  :3135
-       │    writeLocalBackupSnapshot(dirty=true)  :3138   ← durable BEFORE network
-       │    googleDriveService.writeBackupFile()  :3139
-       │    persistedRevision = max(...)  :3140 ; clear only those ids  :3142
-       │    writeLocalBackupSnapshot(dirty=false)  :3149 ; onSyncSucceeded()  :3150
-       └─ pushFamilyLedger() :1661 (fire-and-forget)
+       ├─ writeDirtySnapshotNow() (immediate durable local snapshot)
+       ├─ persistToDrive()
+       │    persistQueue chain (serialised)
+       │    coalesce: persistedRevision >= revisionRequested → return
+       │    buildBackupDocument()
+       │    snapshot idsBeingPersisted
+       │    writeSnapshotForRevision(..., dirty=true)  ← durable BEFORE network
+       │    googleDriveService.writeBackupFile()
+       │    persistedRevision = max(...) ; clear only those ids
+       │    writeSnapshotForRevision(..., dirty=false) ; onSyncSucceeded()
+       └─ pushFamilyLedger() (fire-and-forget)
             primeNow → resolvePendingVerify → diffLedgerState → commitRecords
-            familyPushPending cleared only on SERVER ACK  :1704
+            familyPushPending cleared only on SERVER ACK
 ```
-A Drive failure is **never** thrown to the caller (local data is already durable). Errors branch at :3152–3184 — 401 ⇒ clearToken + silent refresh; transient (0/408/429/5xx) ⇒ `syncing` + background flush; 403/404 ⇒ `error` + `driveError$`.
+A Drive failure is **never** thrown to the caller (local data is already durable). Errors branch inside `persistToDrive()` — 401 ⇒ clearToken + silent refresh (`getTokenSilent`); transient (0/408/429/5xx) ⇒ `syncing` + `scheduleBackgroundFlush`; 403/404 ⇒ `error` + `driveError$`.
 
 ### Read path
-`loadFromLocalCache` :1890 (cold start <500 ms; dirty snapshot ⇒ `localRevision=1` and immediate `persistToDrive` :1935) → `loadFromDrive` :2986 (dirty-local wins first :2995; family-Drive branch :3002; null-file guard against the OAuth-client-change wipe :3030) → `applyBackupDocument` :1568 (heal → merge → dedupe → normalize → `localRevision=persistedRevision=0` :1621) → `refreshFromDriveIfChanged` :3188 (**race guard :3190** — never runs while `syncStatus==='syncing'` or `localRevision !== persistedRevision`).
+`loadFromLocalCache` (cold start <500 ms; dirty snapshot ⇒ `localRevision = 1` and immediate `persistToDrive`) → `loadFromDrive` (dirty-local wins first via `flushDirtyLocalSnapshot`; family-Drive branch; null-file guard against the OAuth-client-change wipe) → `applyBackupDocument` (heal → merge → dedupe → normalize → `localRevision = persistedRevision = 0`) → `refreshFromDriveIfChanged` (**race guard** — never runs while `syncStatus === 'syncing'` or `localRevision !== persistedRevision`).
 
-Incoming family ledger: `changes$` subscription :3253 → `applyingRemote = true` :3256 → `applyLedgerChanges` :3258 → debounced 2000 ms persist :3284 → debounced 3000 ms structural reconcile :3294.
+Incoming family ledger: `familySyncService.changes$` subscription → `applyingRemote = true` → `applyLedgerChanges` → debounced 2000 ms `persistToDrive` (`syncDriveDebounceTimer`) → debounced 3000 ms structural reconcile (`ledgerReconcileTimer` → `pushFamilyLedger`).
 
 ### Race/conflict defences (all of them, in one place)
-persistQueue serialisation :3117 · revision coalescing :3118 · `idsBeingPersisted` snapshot :3135 · durable-local-before-network :3138 · unsynced guard on refresh :3190 · `applyingRemote` echo guard :1662/:3256 · persisted delete flags (set **before** mutation at :2246/:2608/:2904/:2927) · persisted verify flags for widget-synced records · `widgetFlushInFlight` single-flight :1071 · `dedupeExpensesById` heal :1558 · family Drive reads **merge**, never replace :1531.
+`persistQueue` serialisation · revision coalescing · `idsBeingPersisted` snapshot · durable-local-before-network (`writeSnapshotForRevision` / `writeDirtySnapshotNow`) · unsynced guard on `refreshFromDriveIfChanged` · `applyingRemote` echo guard · persisted delete flags (`flagPendingDelete` set **before** mutation in `deleteAccount`, `deleteDebt`, `deleteDebtPayment`, `deleteEntry`) · persisted verify flags (`flagPendingVerify` / `resolvePendingVerify`) for widget-synced records · `widgetFlushInFlight` single-flight · `dedupeExpensesById` heal · family Drive reads **merge** (`mergeBackupDocumentForFamily`), never replace.
 
 ### Subjects & effects registered at construction
-`loadPendingDeletes()` :3247 · `familySyncService.changes$` :3253 · `dissolution$` :3306 (→ stopListening, clearFamilyState, setMode('single')) · card-utilisation effect :3322 · native reminder/salary effect (1500 ms debounce) :3349 · statement effect (2000 ms debounce) :3371 · widget listener :1953.
-Emits: `driveError$` :3092/:3168/:3182/:3209 · `noCcAccountForExpense$` :1281/:1343 · `widgetCircleExpensePending$` :1270 · `budgetThresholdExceeded$` :1817/:1858 · `cardUtilizationCrossed$` :3333.
+`loadPendingDeletes()` · `familySyncService.changes$` · `familySyncService.dissolution$` (→ `stopListening`, `clearFamilyState`, `setMode('single')`) · card-utilisation effect (`utilizationSnapshot`) · native reminder/salary effect (1500 ms debounce → `scheduleCreditCardDueReminders`, `scheduleSalaryReminder`) · widget listener (`listenForWidgetExpenses` + `processStatementDetections`).
+Emits: `driveError$` · `noCcAccountForExpense$` · `widgetCircleExpensePending$` · `budgetThresholdExceeded$` · `cardUtilizationCrossed$` · `cardStatementAutoConfirmed$`.
 
 ### Store invariants (do not break these)
-- **Overdraft** — `applyAccountDeltas` :673 validates every delta before mutating; missing/archived account throws :692; `!allowOverdraft && next < 0` throws :697. Re-enforced at :2154 and per-item in the widget flush :1243/:1259 (item is **re-queued, never dropped**).
-- **Money** — `roundMoney` 2 dp :518 on every balance/outstanding write.
-- **Card charges** — only `debtId && source !== 'debt-payment'` counts (:560/:597). Positive nets require an active credit card (:575/:631); negative nets (reversals) always honoured, clamped at 0 (:645).
-- **Derived balances** — `AssetAccount.balance` is a **cache**. Regenerated at every boundary: :1911 (cache load), :1593 (Drive apply), :3265 (ledger apply), :865 (persist). `updatedAt` deliberately not bumped.
-- **Card anchor** — cards without `openingOutstanding` get it back-solved once :800; `updateDebt` shifts it by the same delta as a manual balance edit :2464.
-- **Debt validation** — principal > 0; remaining ≥ 0; `remaining > principal` only for credit cards (:2358/:2485); date `^\d{4}-\d{2}-\d{2}$`; `cardLast4` exactly 4 digits :2438.
-- **Zero-outstanding credit cards stay `active`** (never `paid`) so they remain selectable — :2394/:2469/:2772/:2846/:2900.
-- **Debt payments** — `amount ≤ remainingBalance` :2718; creates a `Debt Payment` entry with `source:'debt-payment'` :2735; those entries are **immutable from Daily** (`deleteEntry` :2925 / `updateEntry` :2954 throw).
-- **Delete cascades** — account blocked if any entry references it :2237; debt blocked if any payment :2601 or linked entry :2604 exists.
-- **Budget alert** at ≥ 80 % of `(userPercentage × monthlyIncome)/100` :1813/:1854.
-- **Reconciliation** — `keep-stored` posts an audited adjustment only when `|drift| ≥ 0.01` (:2192/:2217); normalization tolerance 0.005 (:739/:808).
-- **Widget CC routing** — explicit `debtId` → sole active card → unique `cardLast4` → >1 card parks a `PendingCcExpense` :1232 → 0 cards falls back to the account + `noCcAccountForExpense$` :1249. Widget CC payments capped at `remainingBalance` :1372, duplicate-guarded :1350.
-- **Circles** — widget circle expenses never become local entries :1231; the settle auto-log is written by `circle-sync.service.ts:362` calling `addEntry`.
+- **Overdraft** — `applyAccountDeltas` validates every delta before mutating; missing/archived account throws; `!allowOverdraft && nextBalance < 0` throws. Re-enforced in `adjustAccountBalance` and per-item in `flushPendingWidgetExpensesInner` (item is **re-queued, never dropped**).
+- **Money** — `roundMoney` 2 dp on every balance/outstanding write.
+- **Card charges** — only `debtId && source !== 'debt-payment'` counts (`debtChargesForAddedEntries` / `addDebtDelta`). Positive nets require an active credit card (`applyDebtCharges` / `applyDebtDeltas`); negative nets (reversals) always honoured, clamped at 0.
+- **Derived balances** — `AssetAccount.balance` is a **cache**. Regenerated at every boundary: `loadFromLocalCache`, `applyBackupDocument`, `familySyncService.changes$`, `buildBackupDocument`. `updatedAt` deliberately not bumped.
+- **Card anchor** — cards without `openingOutstanding` get it back-solved once (`normalizeCardOutstandings`); `updateDebt` shifts it by the same delta as a manual balance edit.
+- **Debt validation** — principal > 0; remaining ≥ 0; `remaining > principal` only for credit cards (`addDebt` / `updateDebt`); date `^\d{4}-\d{2}-\d{2}$`; `cardLast4` exactly 4 digits.
+- **Zero-outstanding credit cards stay `active`** (never `paid`) so they remain selectable (`addDebt` / `updateDebt` / `recordDebtPayment` / `updateDebtPayment` / `deleteDebtPayment`).
+- **Debt payments** — `amount ≤ remainingBalance` (`recordDebtPayment`); creates a `Debt Payment` entry with `source: 'debt-payment'`; those entries are **immutable from Daily** (`deleteEntry` / `updateEntry` throw).
+- **Delete cascades** — `deleteAccount` blocked if any entry references it; `deleteDebt` blocked if any payment or linked entry exists.
+- **Budget alert** at ≥ 80 % of `(userPercentage × monthlyIncome) / 100` (`addEntry` / `addEntries`).
+- **Reconciliation** — `reconcileAccountBalance` / `reconcileCardOutstanding` (`'keep-stored'`) post an audited adjustment only when `|drift| ≥ 0.01`; normalization tolerance `0.005` (`normalizeAccountBalances` / `normalizeCardOutstandings`).
+- **Widget CC routing** — explicit `debtId` → sole active card → unique `cardLast4` → >1 card parks a `PendingCcExpense` → 0 cards falls back to the account + `noCcAccountForExpense$`. Widget CC payments capped at `remainingBalance`, duplicate-guarded (`flushPendingWidgetExpensesInner`).
+- **Circles** — widget circle expenses (`kind: 'circle-expense'`) never become local entries (`widgetCircleExpensePending$`); the settle auto-log is written by `CircleSyncService.#autoLogSettledCircle` calling `addEntry`.
 
 ---
 
@@ -220,28 +210,28 @@ Emits: `driveError$` :3092/:3168/:3182/:3209 · `noCcAccountForExpense$` :1281/:
 | `auth.service.ts` | Google OAuth (web GIS / native social-login) + Firebase Auth + Drive scope + subscription handoff | `SCOPE_VERSION='9'`, `TOKEN_EXPIRY_BUFFER_MS=5min`, `ALL_SCOPES` incl. `drive.appdata` |
 | `google-drive.service.ts` | All Drive REST v3 I/O with retry/token-refresh wrapper | `maxAttempts=4`, `baseRetryDelayMs=600`, retry on 408/429/5xx/0, one silent refresh on 401 |
 | `backup-mode.service.ts` | single/family mode config (`spenza-config.json`) + Preferences mirror | `DRIVE_CONFIG_CACHE_MS = 60_000` |
-| `family-sync.service.ts` | Firestore family **ledger** sync (batched, server-acked) | batch ≤ **400**, persist debounce **1500 ms** |
+| `family-sync.service.ts` | Firestore family **ledger** sync (batched, server-acked) | batch ≤ **400** (`commitRecords`), persist debounce **1500 ms** (`#schedulePersistCopy`) |
 | `circle-sync.service.ts` | Circles (group splitting) listeners + expense/bill CRUD | `CIRCLE_SETTLE_EXPENSE_SOURCE='circle-settle'` |
 | `circle-api.service.ts` / `family-api.service.ts` | Authed POST clients for the circle/family Cloud Functions | base `us-central1-spenza-notifications.cloudfunctions.net` |
-| `subscription.service.ts` | Live Firestore Pro status + Preferences mirror for widgets | free tier is `isActive: true`; flaky snapshot never downgrades |
-| `payment.service.ts` | Razorpay checkout / restore / cancel | 4 hardcoded Cloud Run URLs |
+| `subscription.service.ts` | Live Firestore Pro status + Preferences mirror for widgets | `FREE_STATUS` has `isActive: true`; flaky snapshot never downgrades |
+| `payment.service.ts` | Razorpay checkout / restore / cancel | 4 hardcoded Cloud Run URLs (`FN_*`) |
 | `notification.service.ts` | Push enable/disable facade + silent native token healing | `FCM_REFRESH_MAX_AGE_MS = 7 days` |
 | `fcm.service.ts` | FCM registration (native + web) → `registerToken`/`unregisterToken` | |
 | `local-notification.service.ts` | Daily/monthly/budget/card/salary local notifications | ids 1, 2, 999, 30001; budget dedupe **1 h**, card dedupe **6 h** |
 | `notification-inbox.service.ts` | Device-local SMS-derived spend inbox (Android) | never synced to Drive/Firestore |
 | `reminder.service.ts` | Firestore reminders (datetime + geofence) | `EXPIRY_GRACE_MS = 3 min`, geo timeout 8 s |
 | `ai-settings.service.ts` | provider `disabled` / `hosted` / `byok` + key storage | Drive value wins over local |
-| `ai-insight.service.ts` | Weekly insights via `generateInsights` | **2/locale/day, 5/day total**, 12 cache entries, stale TTL 7 d |
+| `ai-insight.service.ts` | Weekly insights via `generateInsights` | `maxCallsPerLocalePerDay = 2`, `maxTotalCallsPerDay = 5`, `maxCacheEntries = 12`, `staleCacheTtlMs = 7 d` |
 | `ai-receipt-extraction.service.ts` | Gemini receipt extraction via `extractReceipt` | inline max **5 MB** |
 | `ai-voice-expense.service.ts` / `ai-voice-reminder.service.ts` | transcript → structured expense / reminder | |
-| `receipt-extraction.service.ts` | **Local** OCR (Tesseract `eng+tam+hin`) + PDF raster | 3 pages scanned, 4 stored, target **120 KB** |
+| `receipt-extraction.service.ts` | **Local** OCR (Tesseract `eng+tam+hin`) + PDF raster | `MAX_PDF_PAGES_TO_SCAN = 3`, `MAX_PDF_PAGES_TO_STORE_AS_IMAGE = 4`, `RECEIPT_STORAGE_TARGET_BYTES = 120 * 1024` |
 | `receipt-extraction-session.service.ts` | root-scoped extraction session (survives route teardown) | monotonic `runId` guard |
-| `daily-expense-draft.service.ts` | Daily form draft; persisted with the receipt via `daily-draft-storage.service.ts` (IndexedDB), restored by `core/resolvers/daily-draft.resolver.ts` | |
+| `daily-expense-draft.service.ts` | Daily form draft; persisted with the receipt via `daily-draft-storage.service.ts` (IndexedDB `spenza-daily-draft`), restored by `core/resolvers/daily-draft.resolver.ts` | `READ_TIMEOUT_MS = 1500` |
 | `theme.service.ts` | theme/palette/style + native widget restyle | default theme **light**, palette `violet`, style `glass` |
 | `i18n.service.ts` | en / ta / hi dictionaries | key `spenza_language` |
-| `currency.service.ts` | INR / USD / AED + Intl cache | key `spenza_currency`, default locale `en-IN` |
+| `currency.service.ts` | INR / USD / AED + Intl cache | `STORAGE_KEY = 'spenza_currency'`, default locale `en-IN` |
 | `storage.service.ts` | the single Capacitor Preferences gateway | owns `notification_preferences` |
-| `sync.service.ts` | online/offline signal (legacy queue removed) | |
+| `sync.service.ts` | online/offline signal (`isOnline`) + no-op `clearQueue()` stub | |
 | `sync-diagnostics.service.ts` | ring buffer of Drive/auth failures shown in Settings | `MAX_EVENTS = 50` |
 | `spend-notification-access.service.ts` | Android notification-listener permission bridge | |
 | `user-feedback.service.ts` | global toast channel | errors persistent by default |
@@ -257,21 +247,21 @@ Emits: `driveError$` :3092/:3168/:3182/:3209 · `noCcAccountForExpense$` :1281/:
 
 | File | The algorithm | Change here for |
 |---|---|---|
-| `circle-settlement.ts` | **Integer paise** everywhere. Equal split: participants deduped + **sorted by memberId**, `base = floor(total/n)`, first `remainder` participants get +1 paisa (:39). Balances :93. Family roll-up :155 (families never change per-person shares). Greedy transfer minimisation, ties by memberId, ≤ n−1 transfers :227. Share summary text :284. | split rounding, who-pays-whom, family aggregation |
+| `circle-settlement.ts` | **Integer paise** everywhere. Equal split (`expenseSharesPaise`): participants deduped + **sorted by memberId**, `base = floor(total/n)`, first `remainder` participants get +1 paisa. `computeMemberBalances`. `computeFamilyBalances` / `computeFamilySettlementTransfers` / `computeCarriedShare` (families never change per-person shares). Greedy transfer minimisation (`computeSettlementTransfers`), ties by memberId, ≤ n−1 transfers. `buildShareSummaryText`. | split rounding, who-pays-whom, family aggregation |
 | `credit-card-statement.ts` | Stored statements: `isConfirmedStatement`, `confirmedStatements`, `confirmedStatementFor`, `upsertStatementHistory`, `STATEMENT_HISTORY_LIMIT=36`. Legacy `source:'derived'` is never the truth. | statement storage |
-| `credit-card-cycle.ts` | THE card engine: `cardCycleState` (status none/estimated/pending/confirmed; total = billDue + unbilledSpend), `planStatementConfirmation` + `isCleanConfirmation`, `outstandingAsOf`, `cardCycleWindows`/`cardCycleActivity`, `expenseOnlyEntries`, `resolveDetectionCard`, date-only helpers. | card maths |
+| `credit-card-cycle.ts` | THE card engine: `cardCycleState` (status none/estimated/pending/confirmed; total = billDue + unbilledSpend), `planStatementConfirmation` + `isCleanConfirmation`, `outstandingAsOf`, `cardCycleWindows`/`cardCycleActivity`, `expenseOnlyEntries`, `debtPaymentPrefill`, `resolveDetectionCard`, date-only helpers. | card maths |
 | `card-statement-message.ts` | `parseStatementMessage` — bank statement SMS/email text → total due, min due, due date, last-4. Mirrors Java `SpendNotificationClassifier.parseStatement`. | paste-message + capture |
 | `pdf-js.ts` | `loadPdfJs()` — the only pdf.js loader (legacy build + worker asset `pdfjs/pdf.worker.mjs` copied by angular.json). | receipts + statement PDFs |
 | `pdf-text-lines.ts` | `buildPdfTextLines` — pdf.js items → lines with column segments; repairs web-printed (Chromium) statements: private-use glyph decoding (`privateUseGlyphMap`), U+0000 spaces, kerning spaces. | PDF text repair |
 | `card-statement-pdf.ts` | `parseBankStatementLines` (plain or positioned lines; summary read per column; sign meaning settled by printed totals), `compareStatementWithLedger` (amount + date ±3 d, one-to-one). | bank PDF check |
 | `card-statement-export.ts` · `account-export.ts` · `file-download.ts` | `cardStatementCsv` (per bill cycle; exports `csvRow`/`csvCell`); `assetAccountCsv` / `debtCsv` / `allAccountsCsv` (full ledgers, running balance closes on the on-screen balance); `deliverTextFile` / `deliverDataUrlFile` → `FileDelivery` (native app: `FileExport` plugin → Downloads/Spenza, else share sheet; browser: share/download) + `deliveryDetail`. **Never use `<a download>` directly — Android WebView ignores it.** | statement / account / backup / bill export |
-| `credit-card-insights.ts` | `UTILIZATION_THRESHOLDS=[30,80]` · `crossedUtilizationThreshold` (**upward only**) · `matchRefundCandidates` (**90-day** window, exact amount, max 3, unclaimed only) · `cashbackEarned` | utilisation alerts, refund matching |
+| `credit-card-insights.ts` | `UTILIZATION_THRESHOLDS=[30,80]` · `crossedUtilizationThreshold` (**upward only**) · `matchRefundCandidates` (**90-day** `REFUND_MATCH_WINDOW_DAYS`, exact amount, max 3, unclaimed only) · `cashbackEarned` | utilisation alerts, refund matching |
 | `credit-card-reminders.ts` | `buildCreditCardReminderPlan`: statement ask bill+1/+2/+3 (slots 0–2) + next bill+1 (3); due −3/−2/−1 at 09:00 (4–6); due day 06/09/12/18 (7–10); overdue (11); next-cycle safety net (12). `SLOTS_PER_CARD=16`, id base `20000 + (hash%600)*16`; old 8-slot ids still cancelled. Due reminders only while bill due > 0. | card reminder timing/copy |
-| `family-ledger.util.ts` | `opSig` :69 content signature; `diffLedgerState` :115 outgoing minimal ops with `pendingDeletes` / `pendingVerify` / tombstone guards; `applyLedgerChanges` :188 incoming with the **divergence guard** (`localSig !== prevSig` ⇒ skip, local edit wins next push) | family merge correctness |
-| `derived-balance.util.ts` | Balances derived from records, never from a synced mutable number. `computeDerivedBalances` :34 = `initialBalance + adjustments ± − linked expenses + cash-withdrawals`. `computeDerivedOutstandings` :97 (needs `openingOutstanding` anchor). Discrepancy threshold **0.01** :122/:160 | balance drift, reconciliation banners |
-| `family-state-merge.ts` | Legacy whole-document merge: `mergeEntries` :25 (timestamp LWW, tombstones always win, local receipt preserved), `mergeByUpdatedAt` :48, `mergeAddOnly` :62, `mergeBackupDocuments` :78 | family→single merge, legacy push |
-| `bill-image.ts` | `BILL_MAX_EDGE_PX=1000`, `BILL_TARGET_BYTES=200_000`, `BILL_HARD_CAP_BYTES=700_000`, quality ladder `[0.8,0.65,0.5,0.4]`, WebP→JPEG fallback, `BillImageTooLargeError` | receipt/bill compression |
-| `salary-reminder.ts` | `SALARY_REMINDER_NOTIFICATION_ID=30001`; next `salaryDay` at 20:00 local, skips a month if a salary credit landed within the **5-day** grace window; `isSalaryCredit` = `increase` + `/salary|payroll|wages/i` | salary nudge |
+| `family-ledger.util.ts` | `opSig` content signature; `diffLedgerState` outgoing minimal ops with `pendingDeletes` / `pendingVerify` / tombstone guards; `applyLedgerChanges` incoming with the **divergence guard** (`localSig !== prevSig` ⇒ skip, local edit wins next push) | family merge correctness |
+| `derived-balance.util.ts` | Balances derived from records, never from a synced mutable number. `computeDerivedBalances` = `initialBalance + adjustments ± − linked expenses + cash-withdrawals`. `computeDerivedOutstandings` (needs `openingOutstanding` anchor). `findBalanceDiscrepancies` / `findCardOutstandingDiscrepancies` (threshold **0.01**) | balance drift, reconciliation banners |
+| `family-state-merge.ts` | Legacy whole-document merge: `mergeEntries` (timestamp LWW, tombstones always win, local receipt preserved), `mergeByUpdatedAt`, `mergeAddOnly`, `mergeBackupDocuments` | family→single merge, legacy push |
+| `bill-image.ts` | `BILL_MAX_EDGE_PX=1000`, `BILL_TARGET_BYTES=200_000`, `BILL_HARD_CAP_BYTES=700_000`, `compressBillImage` (quality ladder `[0.8,0.65,0.5,0.4]`, WebP→JPEG fallback), `compressedBillToFile`, `BillImageTooLargeError` | receipt/bill compression |
+| `salary-reminder.ts` | `SALARY_REMINDER_NOTIFICATION_ID=30001`; next `salaryDay` at 20:00 local, skips a month if a salary credit landed within the **5-day** grace window; `isSalaryCredit` = `increase` + `/salary\|payroll\|wages/i` | salary nudge |
 | `notification-inbox.util.ts` | `AUTO_MATCH_AMOUNT_TOLERANCE = 1`; auto-marks a detection handled when a same-day logged expense matches ±1 | SMS auto-match |
 | `comment-suggestions.ts` | `commentSuggestionsFor(type, {hour, history})` — personal repeats → Dining Out meal-of-day → curated per-category list (Asian household context). **Mirror:** `WidgetCommentSuggestions.java` | inbox log sheet + widget chips |
 | `drive-scope.ts` | `DRIVE_APPDATA_SCOPE`, `grantedScopesIncludeDrive()` — catches a user who unticked the Drive consent box | granular-consent handling |
@@ -285,12 +275,12 @@ Emits: `driveError$` :3092/:3168/:3182/:3209 · `noCcAccountForExpense$` :1281/:
 | File | Key exports |
 |---|---|
 | `expense-entry.model.ts` | `ExpenseEntry` (id, date, amount, type, limit, savings, timestamp, comment?, receipt?, accountId?, debtId?, source?, createdBy*/updatedBy*), `ExpenseReceipt` |
-| `expense-limit.model.ts` | `BudgetCategory` (`Needs|Wants|Savings|Growth|Buffer`), `ExpenseLimit` |
+| `expense-limit.model.ts` | `BudgetCategory` (`Needs\|Wants\|Savings\|Growth\|Buffer`), `ExpenseLimit` |
 | `asset-account.model.ts` | `AssetAccount`, `AccountBalanceAdjustment`, Create/Update/Adjust inputs |
-| `debt-account.model.ts` | `DebtAccount` (+ card fields: billGenerationDay, paymentDueDay, minimumPaymentAmount, creditLimit, statement, openingOutstanding), `CardStatement`, `DebtPayment`, `DebtAdjustment` (`refund|cash-withdrawal|charge|cashback`), `DEBT_PAYMENT_EXPENSE_TYPE='Debt Payment'` |
-| `category-definitions.ts` | **`CATEGORY_DEFS`** (15 rows) :24 — the single source of truth for names, icons, colour vars, groups, recommended %. `PREDEFINED_EXPENSE_TYPES` :160, `DEFAULT_BUDGET_PERCENTAGES` :177, lookups :194–206 |
-| `circle.model.ts` | `CircleMember` (+`familyHeadMemberId`), `familyKeyOf` :30, `CircleDocument`, `CircleExpense`, `CircleExpenseBill`, `CircleInvite`, `PENDING_CIRCLE_JOIN_KEY`, `CIRCLE_SETTLE_LOGGED_KEY`, `ACTIVE_CIRCLES_CACHE_KEY`, `buildCircleLink` :139 |
-| `family-ledger.model.ts` | `LedgerRecordType` (8), `LedgerOp`, `LedgerRecord`, `ledgerDocId(type,id)` :46, `LedgerCopyEntry`, `LedgerChange` |
+| `debt-account.model.ts` | `DebtAccount` (+ card fields: billGenerationDay, paymentDueDay, minimumPaymentAmount, creditLimit, statement, openingOutstanding), `CardStatement`, `DebtPayment`, `DebtAdjustment` (`refund\|cash-withdrawal\|charge\|cashback`), `DEBT_PAYMENT_EXPENSE_TYPE='Debt Payment'` |
+| `category-definitions.ts` | **`CATEGORY_DEFS`** (15 rows) — the single source of truth for names, icons, colour vars, groups, recommended %. `PREDEFINED_EXPENSE_TYPES`, `DEFAULT_BUDGET_PERCENTAGES`, `getCategoryDef`, `getCategoryDefByName`, `getCategoryIdByName`, `getCategoryNameById` |
+| `circle.model.ts` | `CircleMember` (+`familyHeadMemberId`), `familyKeyOf`, `CircleDocument`, `CircleExpense`, `CircleExpenseBill`, `CircleInvite`, `PENDING_CIRCLE_JOIN_KEY`, `CIRCLE_SETTLE_LOGGED_KEY`, `ACTIVE_CIRCLES_CACHE_KEY`, `buildCircleLink` |
+| `family-ledger.model.ts` | `LedgerRecordType` (8), `LedgerOp`, `LedgerRecord`, `ledgerDocId(type,id)`, `LedgerCopyEntry`, `LedgerChange` |
 | `family-sync.model.ts` | `FamilyDocument`, `FamilyActivityDelta`, `FamilyInvite` |
 | `notification-preferences.model.ts` | `NotificationPreferences` + `DEFAULT_NOTIFICATION_PREFERENCES` (reminder 21:00, budgetWarnings **on**, salary off/day 1) |
 | `notification-inbox.model.ts` | `NotificationInboxItem`, kinds, statuses, storage key |
@@ -299,7 +289,7 @@ Emits: `driveError$` :3092/:3168/:3182/:3209 · `noCcAccountForExpense$` :1281/:
 | `pending-cc-expense.model.ts` | `PendingCcExpense` |
 | `app-metadata.model.ts` | `AppMetadata`, metadata key constants |
 
-**Category table (change budget defaults here):** `category-definitions.ts:24`
+**Category table (change budget defaults here):** `category-definitions.ts` (`CATEGORY_DEFS`)
 Housing 30 needs · Food & Groceries 10 needs · Transportation 5 needs · Utilities 3 needs · Healthcare 2 needs · Entertainment 6 wants · Dining Out 7 wants · Shopping/Clothing 7 wants · Savings/Emergency Fund 12 savings · Investments 6 growth · Education 2 growth · Personal Care 5 wants · Subscriptions 5 wants · Miscellaneous 0 buffer · Debt Payment 0 buffer → **needs 50 / wants 30 / savings 12 / growth 8 / buffer 0**
 
 ---
@@ -325,45 +315,47 @@ Housing 30 needs · Food & Groceries 10 needs · Transportation 5 needs · Utili
 
 ## 8. Backend — `personal-finance-pwa/functions/src/`
 
-All HTTPS endpoints are `onRequest` (**not** callable), `invoker: 'public'`, with a manual `Authorization: Bearer <Firebase ID token>` check via `auth.ts:4 requireFirebaseUid`. Pro gate: `auth.ts:22 requireProTier` (reads `users/{uid}/subscription/status`).
+All HTTPS endpoints are `onRequest` (**not** callable), `invoker: 'public'`, with a manual `Authorization: Bearer <Firebase ID token>` check via `auth.ts` (`requireFirebaseUid`). Pro gate: `auth.ts` (`requireProTier`, reads `users/{uid}/subscription/status`).
 
 | Area | File | Exports |
 |---|---|---|
-| Payments | `razorpay.ts` | `createRazorpaySubscription` :33 (plan id resolved **server-side**), `verifyRazorpayPayment` :128 (HMAC + re-fetch authoritative plan), `cancelRazorpaySubscription` :232 (cycle-end), `restoreRazorpaySubscription` :312 |
-| Webhook | `razorpay-webhook.ts` | `razorpayWebhook` :30 (rawBody signature; skips downgrade when `razorpaySubscriptionId` differs), `webhookHealthCheck` :174 |
-| Handoff | `subscription-handoff.ts` | `createSubscriptionHandoff` :29 (5-min code), `redeemSubscriptionHandoff` :58 (60 s re-redeem window → custom token) |
-| FCM | `fcm.ts` | `registerToken` :6, `unregisterToken` :81 (`ownerUid` ownership check) |
-| Schedulers | `send-reminders.ts` :8, `send-due-reminders.ts` :21 | both `every 1 minutes`; transactional slot claim prevents double-send; dead tokens pruned |
-| Family | `family.ts` | `createFamily` :32 (**Pro-gated**, idempotent), `createFamilyInvite` :88 (24 h, 8-char code), `dissolveFamily` :137, `leaveFamily` :175, `redeemFamilyInvite` :214 |
-| Family ledger | `family-ledger.ts` | `commitFamilyLedger` :64 — the native widget write path; one transaction, reads-before-writes, idempotent by ledger doc id |
-| Ledger push | `ledger-push.ts` | `notifyPartnerLedgerWrite` :32 — Firestore trigger → data FCM to the partner's native devices; `FRESH_DAYS=7`, `MAX_DATA_BYTES=3500` |
-| Circles | `circles.ts` | `createCircle` :49, `createCircleInvite` :110 (reuses unexpired), `redeemCircleInvite` :174, `previewCircleInvite` :264, `updateCircle` :314 (removal guards, family rules, retro-share rule), `settleCircle` :515, `deleteCircle` :562. `MAX_MEMBERS=20`, `MAX_NAME_LENGTH=40`, `INVITE_TTL=7 d` |
-| Google tokens | `google-tokens.ts` | `exchangeGoogleAuthCode` :95 (no Firebase auth — the code is the authz), `getGoogleAccessToken` :193 (410 ⇒ re-consent) |
-| AI | `ai-receipt.ts` :78, `ai-insights.ts` :72, `ai-voice.ts` :57, `ai-reminder.ts` :52, `ai-cors.ts` (allowed origins) | `extractReceipt` (base64 ≤ 7,000,000), `generateInsights` (Groq → Gemini fallback), `parseVoiceExpense` (transcript ≤ 1000), `parseVoiceReminder`. All four: ID token on **every** path incl. BYOK (401); Pro only for hosted keys (403) |
+| Payments | `razorpay.ts` | `createRazorpaySubscription` (plan id resolved **server-side**), `verifyRazorpayPayment` (HMAC + re-fetch authoritative plan), `cancelRazorpaySubscription` (cycle-end), `restoreRazorpaySubscription` |
+| Webhook | `razorpay-webhook.ts` | `razorpayWebhook` (rawBody signature; skips downgrade when `razorpaySubscriptionId` differs), `webhookHealthCheck` |
+| Handoff | `subscription-handoff.ts` | `createSubscriptionHandoff` (5-min code), `redeemSubscriptionHandoff` (60 s re-redeem window → custom token) |
+| FCM | `fcm.ts` | `registerToken`, `unregisterToken` (`ownerUid` ownership check) |
+| Schedulers | `send-reminders.ts`, `send-due-reminders.ts` | `sendReminders`, `sendDueReminders` — both `every 1 minutes`; transactional slot claim prevents double-send; dead tokens pruned |
+| Family | `family.ts` | `createFamily` (**Pro-gated**, idempotent), `createFamilyInvite` (24 h, 8-char code), `dissolveFamily`, `leaveFamily`, `redeemFamilyInvite` |
+| Family ledger | `family-ledger.ts` | `commitFamilyLedger` — the native widget write path; one transaction, reads-before-writes, idempotent by ledger doc id |
+| Ledger push | `ledger-push.ts` | `notifyPartnerLedgerWrite` — Firestore trigger → data FCM to the partner's native devices; `FRESH_DAYS=7`, `MAX_DATA_BYTES=3500` |
+| Circles | `circles.ts` | `createCircle`, `createCircleInvite` (reuses unexpired), `redeemCircleInvite`, `previewCircleInvite`, `updateCircle` (removal guards, family rules, retro-share rule), `settleCircle`, `deleteCircle`. `MAX_MEMBERS=20`, `MAX_NAME_LENGTH=40`, `INVITE_TTL_MS=7 d` |
+| Google tokens | `google-tokens.ts` | `exchangeGoogleAuthCode` (no Firebase auth — the code is the authz), `getGoogleAccessToken` (410 ⇒ re-consent) |
+| AI | `ai-receipt.ts`, `ai-insights.ts`, `ai-voice.ts`, `ai-reminder.ts`, `ai-cors.ts` (`AI_CORS_ORIGINS`) | `extractReceipt` (base64 ≤ 7,000,000), `generateInsights` (Groq → Gemini fallback), `parseVoiceExpense` (transcript ≤ 1000), `parseVoiceReminder`. All four: ID token on **every** path incl. BYOK (401); Pro only for hosted keys (403) |
+| MCP | `mcp/http.ts` | `mcp` (read-only Claude connector router for `/mcp`, `/oauth/*`, `/.well-known/oauth-*`, Pro-gated) |
 | Not deployed | `stripe.ts`, `test-notification.ts` | legacy/unsafe — do not re-export |
 
 Secrets/env: `RAZORPAY_KEY_ID|KEY_SECRET|PLAN_MONTHLY_ID|PLAN_YEARLY_ID|WEBHOOK_SECRET`, `GROQ_API_KEY`, `GEMINI_API_KEY`, optional `GEMINI_MODEL`, `GOOGLE_OAUTH_CLIENT_SECRET`.
 
 ---
 
-## 9. Firestore security — `firestore.rules` (167 lines)
+## 9. Firestore security — `firestore.rules`
 
-Default **deny** at :163. Helpers: `isFamilyMember` :130, `isCircleMember` :137, `isActiveCircleMember` :142, `isCircleOwner` :149, `isProUser` :154.
+Default **deny** at `match /{document=**}`. Helpers: `isFamilyMember`, `isCircleMember`, `isActiveCircleMember`, `isCircleOwner`, `isProUser`.
 
 | Path | Read | Write |
 |---|---|---|
-| `users/{uid}/subscription/**` :6 | own | **denied** (Functions only) |
-| `users/{uid}/reminders/{id}` :15 | own | own, **and location reminders require `isProUser`** |
-| `families/{id}` :22 | owner/partner | denied |
-| `families/{id}/activity/{id}` :30 | member | create only, `authorUid == auth.uid` |
-| `families/{id}/state/{id}` :45 | member | **write-locked legacy** |
-| `families/{id}/ledger/{id}` :54 | member | create+update; **delete denied** (tombstones only) |
-| `familyInvites/{code}` :60 | owner or unredeemed | denied |
-| `circles/{id}` :70 | `uid in memberUids` | denied |
-| `circles/{id}/expenses/{id}` :79 | member | active member, `authorUid` immutable, author-or-owner; **delete denied** |
-| `.../bill/{id}` :101 | member | create/update by author; **delete allowed** for uploader or owner |
-| `circleInvites/{code}` :116 | owner or `revoked == false` | denied |
-| `googleTokens/{uid}` :125 | **denied** | **denied** (holds refresh tokens) |
+| `users/{uid}/subscription/{document=**}` | own | **denied** (Functions only) |
+| `users/{uid}/reminders/{reminderId}` | own | own, **and location reminders require `isProUser`** |
+| `families/{familyId}` | owner/partner | denied |
+| `families/{familyId}/activity/{activityId}` | member | create only, `authorUid == auth.uid` |
+| `families/{familyId}/state/{docId}` | member | **write-locked legacy** |
+| `families/{familyId}/ledger/{recordId}` | member | create+update; **delete denied** (tombstones only) |
+| `familyInvites/{inviteCode}` | owner or unredeemed | denied |
+| `circles/{circleId}` | `uid in memberUids` | denied |
+| `circles/{circleId}/expenses/{expenseId}` | member | active member, `authorUid` immutable, author-or-owner; **delete denied** |
+| `.../bill/{billDocId}` | member | create/update by author; **delete allowed** for uploader or owner |
+| `circleInvites/{inviteCode}` | owner or `revoked == false` | denied |
+| `googleTokens/{uid}` | **denied** | **denied** (holds refresh tokens) |
+| `mcpClients/{id}`, `mcpAuthRequests/{id}`, `mcpAuthCodes/{id}`, `mcpTokens/{id}`, `mcpGrants/{uid}` | **denied** | **denied** (MCP OAuth/tokens) |
 
 Indexes (`firestore.indexes.json`): collection-group `reminders(type,status,notifiedAt,remindAt)` for `sendDueReminders`; `users(ownerUid,platform)` for token lookups.
 
@@ -371,49 +363,50 @@ Indexes (`firestore.indexes.json`): collection-group `reminders(type,status,noti
 
 ## 10. Native Android — `android/app/src/main/java/com/spenza/app/`
 
-Plugins registered in `MainActivity.onCreate` :17–19 (before `super.onCreate`): `SpendNotificationAccessPlugin`, `ExpenseWidgetPlugin`, `StreakWidgetPlugin`.
+Plugins registered in `MainActivity.onCreate` (before `super.onCreate` via `registerPlugin`): `SpendNotificationAccessPlugin`, `ExpenseWidgetPlugin`, `StreakWidgetPlugin`, `FileExportPlugin`.
 
 | File | Purpose |
 |---|---|
 | `MainActivity.java` | BridgeActivity, plugin registration, channels, WebView tuning |
-| `ExpenseWidgetProvider.java` | Expense widget rendering; 3 height tiers (<115dp / 115–149 / ≥150) |
+| `ExpenseWidgetProvider.java` | Expense widget rendering; 3 height tiers (`<115dp` / `115–149` / `>=150`) |
 | `ExpenseWidgetActivity.java` | Native bottom-sheet quick-entry form + `SpeechRecognizer` voice |
 | `WidgetExpenseQueue.java` | JSON queue `spenza_widget_expense_queue_v1`, email-stamped |
 | `WidgetExpenseSyncWorker.java` | WorkManager drain: local effects → `commitFamilyLedger` (Firestore family) **or** full Drive round-trip |
 | `WidgetExpenseConstants.java` | **All shared-preference key names live here** — mirror any rename |
 | `WidgetCategoryPredictor.java` | On-device category prediction (recency decay + time-of-day + weekday); `snapshotExpenses` shared with comment chips |
 | `WidgetCommentSuggestions.java` | Type-aware comment chips for `ExpenseWidgetActivity` (`refreshQuickChips` on category change). Mirror of `comment-suggestions.ts` |
-| `WidgetSurface.java` / `WidgetTheme.java` | Canvas-rendered widget body for the 4 app styles/5 palettes; bitmap capped at 720 px |
-| `StreakWidgetProvider/Plugin/Calculator` + `StreakReminder*` | Daily streak widget + 20:00 reminder (notification id 3001) |
+| `WidgetSurface.java` / `WidgetTheme.java` | Canvas-rendered widget body for the 4 app styles/5 palettes |
+| `StreakWidgetProvider/Plugin/Calculator` + `StreakReminder*` | Daily streak widget + 20:00 reminder |
 | `SpendNotificationListenerService.java` | Reads bank/UPI notifications, 10-min dedupe, writes inbox, posts prompt |
 | `SpendNotificationClassifier.java` | Pure classifier (9 types) |
 | `NotificationInbox.java` / `PartnerPendingStore.java` | Device-local, never synced |
 | `MyFirebaseMessagingService.java` | Token rotation stash + `family-ledger-record` data messages |
 | `NotificationChannelManager.java` | Channels `expense-reminders`, `budget-alerts`, `spend-prompts`, `streak-reminders` |
-| `NotificationScheduler.java` / `BootReceiver.java` | AlarmManager rescheduling (codes 1001/1002), boot restore |
+| `NotificationScheduler.java` / `BootReceiver.java` | AlarmManager rescheduling, boot restore |
+| `FileExportPlugin.java` | Native Downloads/Spenza (`MediaStore`) + share-sheet file delivery |
 
 ---
 
 ## 10b. UI shell, shared components and theming
 
-**`shared/components/app-shell/app-shell.component.ts` (520)** — the authenticated chrome around every in-app route.
-- desktop sticky top nav :222 (all 9 `navItems` :419 — daily, monthly, limits, finances, dashboard, splits, notifications, reminders, settings)
-- mobile top bar :255 with the inbox badge from `notificationInbox.pendingCount()` :283
-- portrait floating glass pill nav :327 / landscape left rail :364, both from `mobileNavItems` :434 (first five only)
-- global `<app-credit-card-picker>` mounted whenever `pendingCcExpenses().length > 0` :395
-- **`showNavigation()` :510** — nav hidden unless authenticated AND (single mode OR family with ids + role). *This is the anchor for "why is the nav missing".*
-- constructor :445 — preloads inbox badge, resumes a parked Circle-Link join from `PENDING_CIRCLE_JOIN_KEY`, starts `circleSync.startListening()`, tracks `NavigationEnd`, toasts `noCcAccountForExpense$`
-- `onNavTap()` :491 writes `--nav-tap-x/y` for the View-Transition ripple
+**`shared/components/app-shell/app-shell.component.ts`** — the authenticated chrome around every in-app route.
+- desktop sticky top nav (`navItems` — daily, monthly, limits, finances, dashboard, splits, notifications, reminders, settings)
+- mobile top bar with the inbox badge from `notificationInbox.pendingCount()`
+- portrait floating glass pill nav / landscape left rail, both from `mobileNavItems` (first five only)
+- global `<app-credit-card-picker>` mounted whenever `expenseStore.pendingCcExpenses().length > 0`
+- **`showNavigation()`** — nav hidden unless authenticated AND (single mode OR family with ids + role). *This is the anchor for "why is the nav missing".*
+- `constructor` — preloads inbox badge, resumes a parked Circle-Link join from `PENDING_CIRCLE_JOIN_KEY`, starts `circleSync.startListening()`, tracks `NavigationEnd`, toasts `noCcAccountForExpense$`
+- `onNavTap()` writes `--nav-tap-x/y` for the View-Transition ripple
 
-`shared/components/bottom-nav/*` (73) — legacy `md:hidden` bar (daily/monthly/limits/dashboard/settings); superseded by the app-shell pill.
+`shared/components/bottom-nav/*` — legacy `md:hidden` bar (daily/monthly/limits/dashboard/settings); superseded by the app-shell pill.
 
 Other shared components (all `shared/components/<dir>/<dir>.component.ts`): `section-card` (titled panel) · `chart-base` (Chart.js host, re-themes on `class`/`data-palette` mutation) · `sparkline` · `progress-ring` · `themed-select` (ControlValueAccessor) · `modal` · `toast` (renders `UserFeedbackService`) · `category-icon` · `credit-card-picker` (pending-CC overlay) · `offline-banner` · `widget-promo-dialog` · `notification-disclosure` · `spenza-logo` · `theme-toggle` · `button` · `card` · `input`.
 Pipes: `currencyFormat` (**impure** — reacts to runtime currency), `dateFormat`, `percentageFormat`, `translate` (**impure** — runtime language switch).
 Directive: `input[appClearable]` — native-looking clear affordance, re-dispatches a bubbling `input` event.
 
-**`src/styles.css` (1557)** — the design-token system.
-Cascade: `:root` base :9 → `.dark` :92 → `:root[data-palette="rose|azure|emerald|amber"]` + `.dark` twins :166–369 → `:root[data-style="neumorphism|claymorphism|neobrutalism"]` + `.dark` twins :377–584 → `@layer base` :586 → `@layer utilities` :657 → reduced-motion kill-switch :777 → per-style overrides :856 → bump navbar :1096 → View Transitions :1129.
-Two orthogonal root attributes are set by `theme.service.ts:136-147`: `data-palette` (recolors `--primary`/`--ring`/gradients/logo) and `data-style` (reshapes shadows/borders/radii). Light vs dark is the independent `.dark` class.
+**`src/styles.css`** — the design-token system.
+Cascade: `:root` base → `.dark` → `:root[data-palette="rose|azure|emerald|amber"]` + `.dark` twins → `:root[data-style="neumorphism|claymorphism|neobrutalism"]` + `.dark` twins → `@layer base` → `@layer utilities` (`.glass-card`, `.gradient-primary`) → reduced-motion kill-switch → per-style overrides → `.bump-nav-*` → View Transitions → `.sp-*` style previews.
+Two orthogonal root attributes are set by `ThemeService.applyTheme()`: `data-palette` (recolors `--primary`/`--ring`/gradients/logo) and `data-style` (reshapes shadows/borders/radii). Light vs dark is the independent `.dark` class.
 Token families: semantic surface/text (`--background --foreground --card --popover --muted --accent --border --input --ring --backdrop`), intent (`--primary --primary-glow --secondary --destructive --success --warning` + `-foreground`s), **14 category colours** (`--cat-food --cat-dining --cat-transport --cat-housing --cat-utilities --cat-health --cat-education --cat-entertainment --cat-shopping --cat-personal --cat-subscriptions --cat-savings --cat-investments --cat-misc`), radii (`--radius*`), elevation (`--shadow-sm|md|lg|glow`), gradients (`--gradient-primary|success|warm|mesh`), logo (`--logo-*`), style-specific (`--neu-shadow-ink`, `--clay-lip`, `--clay-shadow-ink`, `--nb-ink`), runtime (`--nav-tap-x/y`).
 Utilities: `.glass-card` (the standard surface), `.gradient-primary`, `.gradient-text`, `.shadow-glow`, `.scrollbar-none`, `.bump-nav-*`, `.sp-*` (settings style previews).
 
@@ -425,55 +418,54 @@ Utilities: `.glass-card` (the standard surface), `.gradient-primary`, `.gradient
 
 | I want to change… | Go to |
 |---|---|
-| Category list / icons / default budget % | `core/models/category-definitions.ts:24` |
+| Category list / icons / default budget % | `core/models/category-definitions.ts` (`CATEGORY_DEFS`) |
 | Budget group totals (50/30/20) | same file, `recommendedPct` column |
-| Allocation-balance tolerance (±0.05 of 100) | `features/expense-limit/expense-limit.component.ts:505` |
-| Low-savings warning threshold (20 %) | `expense-limit.component.ts:605` |
-| Daily budget formula (`income / 30`) | `features/daily-expense/daily-expense.component.ts:1717` |
-| Per-category daily limit formula | `daily-expense.component.ts:2074` |
-| Receipt max upload size (10 MB) | `daily-expense.component.ts:2259` |
-| Accepted receipt MIME types | `daily-expense.component.ts:2255` + template `accept=` :479/:487 |
-| Receipt compression targets | `core/utils/bill-image.ts:20-22` |
-| OCR confidence auto-apply threshold (0.7) | `daily-expense.component.ts:2288` |
-| OCR languages / PDF page caps | `core/services/receipt-extraction.service.ts` (top constants) |
-| Split-bill min rows (2) / tolerance (0.01) | `daily-expense.component.ts:1796`, `:1799`, `:2769` |
-| Category chips shown before "Show more" (4) | `daily-expense.component.ts:1641` |
-| Budget-warning threshold (80 %) | `features/dashboard/dashboard.component.ts:1465` (+ Settings copy :2298) |
-| Month forecast formula | `dashboard.component.ts:704` |
-| "What if" cut percentages (25 % needs / 50 %) | `dashboard.component.ts:1225` |
-| AI daily call limits (2/locale, 5 total) | `core/services/ai-insight.service.ts` (top constants) |
-| AI cache TTL / stale TTL | same file |
-| Monthly trend sensitivity (±5 %) | `features/monthly-expense/monthly-expense.component.ts:489` |
-| Card utilisation thresholds (30/80) | `core/utils/credit-card-insights.ts:98` |
-| Refund match window (90 d) / max 3 | `credit-card-insights.ts:128`, `:166` |
+| Allocation-balance tolerance (±0.05 of 100) | `features/expense-limit/expense-limit.component.ts` (`isAllocationBalanced`) |
+| Low-savings warning threshold (20 %) | `expense-limit.component.ts` (`onSave`) |
+| Daily budget formula (`income / 30`) | `features/daily-expense/daily-expense.component.ts` (`dailyBudget`) + `core/utils/budget-summary.util.ts` (`dailyBudgetAmount`) |
+| Per-category daily limit formula | `daily-expense.component.ts` (`calculateDailyLimit`) + `core/utils/budget-summary.util.ts` (`dailyTypeLimit`) |
+| Receipt max upload size (10 MB) | `daily-expense.component.ts` (`prepareReceiptFile` / `maxSize`) |
+| Accepted receipt MIME types | `daily-expense.component.ts` (`prepareReceiptFile` / template `accept=`) |
+| Receipt compression targets | `core/utils/bill-image.ts` (`BILL_MAX_EDGE_PX`, `BILL_TARGET_BYTES`, `BILL_HARD_CAP_BYTES`) |
+| OCR confidence auto-apply threshold (0.7) | `daily-expense.component.ts` (`applyReceiptExtraction`) |
+| OCR languages / PDF page caps | `core/services/receipt-extraction.service.ts` (`OCR_LANGUAGES`, `MAX_PDF_PAGES_TO_SCAN`, `MAX_PDF_PAGES_TO_STORE_AS_IMAGE`, `RECEIPT_STORAGE_TARGET_BYTES`) |
+| Split-bill min rows (2) / tolerance (0.01) | `daily-expense.component.ts` (`splitBillValid`) |
+| Category chips shown before "Show more" (4) | `daily-expense.component.ts` (`visibleCategories`, `hasMoreCategories`) |
+| Budget-warning threshold (80 %) | `features/dashboard/dashboard.component.ts` (`categoryLimitWarnings`) + Settings copy |
+| Month forecast formula | `dashboard.component.ts` (`monthlyForecast`) |
+| "What if" cut percentages (25 % needs / 50 %) | `dashboard.component.ts` (`whatIfCuts` / `cutPercent`) |
+| AI daily call limits (2/locale, 5 total) | `core/services/ai-insight.service.ts` (`maxCallsPerLocalePerDay`, `maxTotalCallsPerDay`) |
+| AI cache TTL / stale TTL | same file (`maxCacheEntries`, `staleCacheTtlMs`) |
+| Monthly trend sensitivity (±5 %) | `features/monthly-expense/monthly-expense.component.ts` (`spentTrend`, `savingsTrend`) |
+| Card utilisation thresholds (30/80) | `core/utils/credit-card-insights.ts` (`UTILIZATION_THRESHOLDS`) |
+| Refund match window (90 d) / max 3 | `credit-card-insights.ts` (`REFUND_MATCH_WINDOW_DAYS`, `matchRefundCandidates`) |
 | Credit-card reminder ladder & timing | `core/utils/credit-card-reminders.ts` (`DUE_DAY_REMINDER_HOURS`, `DUE_LEAD_DAYS`, `STATEMENT_ASK_DAYS`) |
-| Card cycle maths (bill due / unbilled / pending) | `core/utils/credit-card-cycle.ts` |
-| Bank statement message patterns | `core/utils/card-statement-message.ts` **and** `SpendNotificationClassifier.java` (`parseStatement`) |
-| Bank PDF reading / matching tolerance | `core/utils/card-statement-pdf.ts` · `core/services/card-statement-pdf.service.ts` |
+| Card cycle maths (bill due / unbilled / pending) | `core/utils/credit-card-cycle.ts` (`cardCycleState`, `debtPaymentPrefill`) |
+| Bank statement message patterns | `core/utils/card-statement-message.ts` (`parseStatementMessage`) **and** `SpendNotificationClassifier.java` (`parseStatement`) |
+| Bank PDF reading / matching tolerance | `core/utils/card-statement-pdf.ts` (`parseBankStatementLines`, `compareStatementWithLedger`) · `core/services/card-statement-pdf.service.ts` |
 | Statement dialog / auto-prompt window (7 d) | `shared/components/card-statement-prompt/` · `core/services/card-statement-prompt.service.ts` |
 | Statements panel (history, PDF check, CSV export) | `shared/components/card-statements/` |
-| Circle split rounding | `core/utils/circle-settlement.ts:39` |
-| Who-pays-whom minimisation | `circle-settlement.ts:227` |
-| Circle member cap (20) | `functions/src/circles.ts` `MAX_MEMBERS` + client `splits-list.component.ts:258` |
-| Circle invite TTL (7 d) / family invite TTL (24 h) | `functions/src/circles.ts` / `functions/src/family.ts:88` |
-| Family ledger batch size (400) | `core/services/family-sync.service.ts:203` |
-| Drive retry policy | `core/services/google-drive.service.ts` (top constants) |
-| Drive config cache (60 s) | `core/services/backup-mode.service.ts` |
-| Drive poll interval (30 s) / boot timeout (30 s) | `src/app/app.ts:18-19` |
-| Notification defaults (21:00, warnings on) | `core/models/notification-preferences.model.ts:12` |
-| Salary reminder grace (5 d) / hour (20:00) | `core/utils/salary-reminder.ts` |
-| Budget alert dedupe (1 h) / card dedupe (6 h) | `core/services/local-notification.service.ts` |
-| Push reminder slots (08:00–22:00) | `functions/src/scheduler-utils.ts:50` |
-| Pricing copy (₹499 / ₹3,999) | `features/settings/settings.component.ts` template :162/:168 + `features/subscribe/subscribe.component.ts` |
+| Circle split rounding | `core/utils/circle-settlement.ts` (`expenseSharesPaise`) |
+| Who-pays-whom minimisation | `circle-settlement.ts` (`computeSettlementTransfers`) |
+| Circle member cap (20) | `functions/src/circles.ts` (`MAX_MEMBERS`) + client `splits-list.component.ts` (`memberChips`) |
+| Circle invite TTL (7 d) / family invite TTL (24 h) | `functions/src/circles.ts` (`INVITE_TTL_MS`) / `functions/src/family.ts` (`createFamilyInvite`) |
+| Family ledger batch size (400) | `core/services/family-sync.service.ts` (`commitRecords`) |
+| Drive retry policy | `core/services/google-drive.service.ts` (`maxAttempts`, `baseRetryDelayMs`) |
+| Drive config cache (60 s) | `core/services/backup-mode.service.ts` (`DRIVE_CONFIG_CACHE_MS`) |
+| Drive poll interval (30 s) / boot timeout (30 s) | `src/app/app.ts` (`DRIVE_POLL_INTERVAL_MS`, `LOADING_TIMEOUT_MS`) |
+| Notification defaults (21:00, warnings on) | `core/models/notification-preferences.model.ts` (`DEFAULT_NOTIFICATION_PREFERENCES`) |
+| Salary reminder grace (5 d) / hour (20:00) | `core/utils/salary-reminder.ts` (`buildSalaryReminderPlan`) |
+| Budget alert dedupe (1 h) / card dedupe (6 h) | `core/services/local-notification.service.ts` (`recentBudgetAlerts` / `recentUtilizationAlerts`) |
+| Push reminder slots (08:00–22:00) | `functions/src/scheduler-utils.ts` (`getReminderSlot`) |
+| Pricing copy (₹499 / ₹3,999) | `features/settings/settings.component.ts` template + `features/subscribe/subscribe.component.ts` (`PRICING_PLANS`) |
 | What Pro unlocks | see §12 |
-| Theme palettes / styles | `core/services/theme.service.ts` + `features/settings/settings.component.ts:1602/1609` + `src/styles.css` |
+| Theme palettes / styles | `core/services/theme.service.ts` + `features/settings/settings.component.ts` (`paletteOptions`, `styleOptions`) + `src/styles.css` |
 | Languages | `core/services/i18n.service.ts` + `src/assets/i18n/*.json` |
-| Currencies | `core/services/currency.service.ts:19` |
-| Legal URLs | `settings.component.ts:2942/2951` |
-| Delete-account countdown (10 s) & Drive items removed | `settings.component.ts:1668`, `:2542` |
-| Backup export/restore shape | `settings.component.ts:2336` / `:2409` |
+| Currencies | `core/services/currency.service.ts` (`AppCurrency`) |
+| Delete-account countdown (10 s) & Drive items removed | `settings.component.ts` (`openDeleteAccountWarning`, `executeDeleteAccount`) |
+| Backup export/restore shape | `settings.component.ts` (`onExportBackupJson`, `parseBackupDocument`) |
 | Firestore permissions | `firestore.rules` |
-| Server-side plan ids / payment verification | `functions/src/razorpay.ts` |
+| Server-side plan ids / payment verification | `functions/src/razorpay.ts` (`createRazorpaySubscription`, `verifyRazorpayPayment`) |
 
 ---
 
@@ -482,13 +474,15 @@ Utilities: `.glass-card` (the standard surface), `.gradient-primary`, `.gradient
 | Feature | Client gate | Server gate |
 |---|---|---|
 | `/finances` route | `subscriptionGuard` + `data.requiresPro` in `app.routes.ts` | — |
-| Dashboard "Ask AI" insights | `dashboard.component.ts:1248` | `generateInsights` → `requireProTier` |
-| Receipt scan (AI) | `daily-expense.component.ts` template :534 | `extractReceipt` → `requireProTier` |
-| Voice expense smart-fill | `daily-expense.component.ts` template :216 | `parseVoiceExpense` → `requireProTier` |
-| Family mode (create family) | Settings/family-setup | `createFamily` → `requireProTier` (**partner join is free by design**) |
-| Spend-notification prompts | `settings.component.ts` template :956 | — (device-local) |
-| Budget warnings | `settings.component.ts` template :1057 | — |
-| Location reminders | reminder form | **firestore.rules :15** (`isProUser`) |
+| Dashboard "Ask AI" insights | `dashboard.component.ts` (`onGenerateAiInsights` / `subscriptionService.isPro()`) | `generateInsights` → `requireProTier` |
+| Receipt scan (AI) | `daily-expense.component.ts` (`subscriptionService.isPro()`) | `extractReceipt` → `requireProTier` |
+| Voice expense smart-fill | `daily-expense.component.ts` (`subscriptionService.isPro()`) | `parseVoiceExpense` → `requireProTier` |
+| Voice reminder smart-fill | `reminder-form.component.ts` | `parseVoiceReminder` → `requireProTier` |
+| Family mode (create family) | Settings/family-setup (`subscriptionService.isPro()`) | `createFamily` → `requireProTier` (**partner join is free by design**) |
+| Spend-notification prompts | `settings.component.ts` (`subscriptionService.isPro()`) | — (device-local) |
+| Budget warnings | `settings.component.ts` (`subscriptionService.isPro()`) | — |
+| Location reminders | `reminder-form.component.ts` (`setType`) | **firestore.rules** (`match /users/{uid}/reminders/{reminderId}` → `isProUser`) |
+| MCP connector | — | `mcp/http.ts` → `requireProTier` |
 | Circles / Splits | **free by design** — no `requireProTier` anywhere in `circles.ts` | |
 
 Client `isPro()` is UX only; the security boundary is `requireProTier` + rules.
@@ -499,16 +493,16 @@ Client `isPro()` is UX only; the security boundary is `requireProTier` + rules.
 
 | Kind | Where | Run |
 |---|---|---|
-| Unit (Vitest) | `src/**/*.spec.ts` (~40 files) | `npm test` / `vitest.config.ts` |
+| Unit (Vitest) | `src/**/*.spec.ts` | `npm test` / `vitest.config.ts` |
 | Firestore rules | `firestore-tests/` | `npm run test:rules` (emulator) |
 | E2E (Playwright) | `e2e/` | `npm run e2e` → `e2e-report/`, `e2e-results.json` |
-| Contract tests worth knowing | `storage-key-contract.spec.ts`, `backup-document-contract.spec.ts`, `account-totals.spec.ts`, `category-definitions.spec.ts`, `circle-settlement.spec.ts`, `credit-card-*.spec.ts`, `family-ledger.util.spec.ts`, `derived-balance.util.spec.ts`, `family-state-merge.spec.ts` | |
+| Contract tests worth knowing | `storage-key-contract.spec.ts`, `backup-document-contract.spec.ts`, `account-totals.spec.ts`, `category-definitions.spec.ts`, `circle-settlement.spec.ts`, `credit-card-*.spec.ts`, `family-ledger.util.spec.ts`, `derived-balance.util.spec.ts`, `family-state-merge.spec.ts`, `pdf-js-asset-contract.spec.ts` | |
 
-**E2E suites** (`e2e/tests/`, ~100 cases): `01-auth` TC-AUTH · `02-onboarding` TC-ONBD · `03-daily-expense` TC-DAILY · `04-monthly` TC-MNTH · `05-limits` TC-LMT · `06-finances-accounts` TC-FIN · `07-finances-debt` TC-DEBT · `08-dashboard` TC-DASH · `09-ai-features` TC-AI · `10-settings` TC-SET · `11-subscription` TC-SUB · `12-offline-pwa` TC-PWA · `13-route-guards` TC-GUARD · `14-reminders` TC-REM · `15-theming` TC-THEME · `16-landing` TC-LAND.
-Support: `e2e/fixtures/auth.fixture.ts` (`injectAuthState`, `mockGoogleApis({isPro})`, `seedAuthNoMode`, `mockEmptyDrive`), `fixtures/test-data.ts`, `helpers/page-helpers.ts` (`navigateTo`, `waitForAppReady`, `expectToast`, `confirmDialog`), `global-setup.ts` / `global-teardown.ts`.
+**E2E suites** (`e2e/tests/`): `01-auth` TC-AUTH · `02-onboarding` TC-ONBD · `03-daily-expense` TC-DAILY · `04-monthly` TC-MNTH · `05-limits` TC-LMT · `06-finances-accounts` TC-FIN · `07-finances-debt` TC-DEBT · `08-dashboard` TC-DASH · `09-ai-features` TC-AI · `10-settings` TC-SET · `11-subscription` TC-SUB · `12-offline-pwa` TC-PWA · `13-route-guards` TC-GUARD · `14-reminders` TC-REM · `15-theming` TC-THEME · `16-landing` TC-LAND.
+Support: `e2e/fixtures/auth.fixture.ts` (`injectAuthState`, `mockGoogleApis`, `seedAuthNoMode`, `mockEmptyDrive`), `fixtures/test-data.ts`, `helpers/page-helpers.ts` (`navigateTo`, `waitForAppReady`, `expectToast`, `confirmDialog`), `global-setup.ts` / `global-teardown.ts`.
 
 **CI** (repo root `.github/workflows/`, *not* inside `personal-finance-pwa`):
-- `deploy-firebase.yml` — push to `main`; Node 22, generates `src/environments/environment.prod.ts` from secrets, builds, deploys Hosting + Functions; validates the Razorpay live key placeholder was replaced.
+- `deploy-firebase.yml` — push to `main`; Node 22, runs `test` job (app unit tests with 4 excluded specs, functions vitest, Firestore rules tests on Java 21), then `deploy` generates `src/environments/environment.prod.ts` from secrets, builds, deploys Hosting + Functions; validates the Razorpay live key placeholder was replaced.
 - `e2e.yml` — PR + push to `main` filtered to `personal-finance-pwa/**`; concurrency-cancelled, 30-min timeout, Playwright `webServer` + Firebase emulators. **Gates merges.**
 
 **Rule:** any change to money maths, storage keys, or the backup document shape must update the matching contract spec.
@@ -520,7 +514,7 @@ Support: `e2e/fixtures/auth.fixture.ts` (`injectAuthState`, `mockGoogleApis({isP
 Before editing anything shared, run through this:
 
 1. **Does it touch money?** → update the matching `*.spec.ts` in `core/utils/` and re-run vitest.
-2. **Does it touch the backup document shape?** → update `backup-document-contract.spec.ts`, the Settings export (`settings.component.ts:2336`) **and** the restore parser (`:2409`), plus `WidgetExpenseSyncWorker.java` if native writes it.
+2. **Does it touch the backup document shape?** → update `backup-document-contract.spec.ts`, the Settings export (`onExportBackupJson`) **and** the restore parser (`parseBackupDocument`), plus `WidgetExpenseSyncWorker.java` if native writes it.
 3. **Does it touch a storage key?** → update `WidgetExpenseConstants.java` and `storage-key-contract.spec.ts`.
 4. **Does it touch state that syncs?** → check `family-ledger.util.ts` (`diffLedgerState` / `applyLedgerChanges`) and add the record type to `LedgerRecordType` if new.
 5. **Does it add a Firestore read/write?** → add a rule in `firestore.rules` (default-deny) and, if queried, an index.
@@ -528,16 +522,14 @@ Before editing anything shared, run through this:
 7. **Does it add a Pro feature?** → gate on the client *and* in the Function/rules.
 8. **Does it change a date?** → use `core/utils/local-date.ts`, never raw `toISOString().slice(0,10)`.
 9. **Did you run** `graphify update .` after the change (per `CLAUDE.md`)?
-10. **Update** `ai/CURRENT_STATE.md` and append to `ai/TASK_HISTORY.md`.
+10. **Memory updates** → update `ai/CURRENT_STATE.md` only if open items changed; record what changed and why in the commit message, PR description, and `../msp-plan/docs/spenza/02-flaws.md` (never append to `ai/archive/TASK_HISTORY.md`); add lasting rules to `ai/AI_RULES.md`.
 
 ---
 
 ## 15. Known hazards
 
-- `daily-expense.component.ts` (3.4k), `settings.component.ts` (3.0k), `expense-store.service.ts` (3.4k) mix UI, orchestration and business logic — expect wide blast radius.
-- Legacy Google Sheets code + IndexedDB queue still exist; do not reactivate Sheets as primary persistence.
+- `daily-expense.component.ts`, `settings.component.ts`, and `expense-store.service.ts` mix UI, orchestration and business logic — expect wide blast radius.
+- `ExpenseStore.importFromSheets()` and unused `settings.import.*` i18n keys remain after Sheets removal; do not reactivate Sheets as primary persistence.
 - `stripe.ts` and `test-notification.ts` are deliberately **not** exported from `functions/src/index.ts`.
 - `families/{id}/state/**` is a write-locked legacy path kept only for migration.
-- `PaymentService.detectProvider()` is dead legacy — do not reconnect it to checkout.
 - Several Settings/limits toasts are hardcoded English despite i18n being available.
-- Some `console.log` debugging remains in production paths.

@@ -28,38 +28,39 @@
   - Update only when architecture, data flow, storage, auth, deployment, integrations, or core business rules change.
 
 - `ai/CURRENT_STATE.md`
-  - Active short-term project status.
-  - Update after every meaningful coding/debugging/design session.
-  - Keep it concise but specific.
+  - Active short-term project status only (under 120 lines, no completed-work history).
+  - Update only when open items change (bugs, blockers, pending deploys/checks, next steps).
 
 - `ai/AI_RULES.md`
   - Rules future AI must follow while editing this project.
-  - Update when a new convention, restriction, or repeated mistake is discovered.
+  - Update when a new lasting rule, restriction, or repeated mistake is discovered.
 
-- `ai/TASK_HISTORY.md`
-  - Historical engineering memory.
-  - Update when a task is completed, a bug is fixed, a decision is made, or an approach is rejected.
+- `ai/archive/TASK_HISTORY.md`
+  - Frozen historical engineering memory.
+  - Never append to it. Search with `grep` when historical reasoning, prior fixes, or rejected approaches matter.
+  - Record what changed and why in the commit message, PR description, and the flaws backlog (`../msp-plan/docs/spenza/02-flaws.md`).
 
 ## What To Tell A New AI Chat
 Start future coding chats with this:
 
 ```text
 Before working, read:
+- ai/CODE_MAP.md
 - ai/PROJECT_CONTEXT.md
 - ai/CURRENT_STATE.md
 - ai/AI_RULES.md
-- ai/TASK_HISTORY.md
 
-Treat those files as persistent project memory.
+Treat those files as persistent project memory (search frozen ai/archive/TASK_HISTORY.md with grep only when old reasoning matters).
 When graphify-out/graph.json exists, use Graphify before broad code searches:
 - graphify query "<question>" for codebase questions
 - graphify explain "<concept>" for a focused symbol or concept
 - graphify path "<A>" "<B>" for relationship questions
 
 Verify the current code before making changes.
-After completing the task, update CURRENT_STATE.md and TASK_HISTORY.md.
+Update CURRENT_STATE.md only when open items change (under 120 lines, no history).
+Record what changed and why in the commit message, PR description, and ../msp-plan/docs/spenza/02-flaws.md (never append to ai/archive/TASK_HISTORY.md).
 Update PROJECT_CONTEXT.md only if architecture changed.
-Update AI_RULES.md only if new project rules emerged.
+Update AI_RULES.md when lasting engineering rules emerge.
 After code changes, run: graphify update .
 ```
 
@@ -72,20 +73,18 @@ At the end of every major task:
 
 1. Re-read changed files.
 2. After code changes, run `graphify update .` to refresh the local AST graph.
-3. Update `ai/CURRENT_STATE.md` with:
-   - completed work
-   - changed files/modules
-   - current bugs/issues
+3. Update `ai/CURRENT_STATE.md` only when open items change (keep under 120 lines; no completed-work history or touched-file lists):
+   - active project shape (short)
+   - open bugs/risks and technical debt
    - blockers
+   - pending deployments or manual checks
    - immediate next steps
 
-4. Update `ai/TASK_HISTORY.md` with:
-   - what was done
-   - why it was done
-   - bugs fixed
-   - decisions made
-   - rejected approaches
-   - test/build results
+4. Record what changed and why in:
+   - the commit message (referencing any flaw ID)
+   - the PR description
+   - the flaws backlog (`../msp-plan/docs/spenza/02-flaws.md`)
+   - Do not append to `ai/archive/TASK_HISTORY.md` (it is frozen).
 
 5. Update `ai/PROJECT_CONTEXT.md` only if:
    - storage/data model changed
