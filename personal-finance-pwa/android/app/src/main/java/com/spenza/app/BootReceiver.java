@@ -17,8 +17,11 @@ public class BootReceiver extends BroadcastReceiver {
     
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
-            Log.d(TAG, "Device booted, rescheduling notifications");
+        String action = intent.getAction();
+        if (Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+            Log.d(TAG, "Boot/app update, rescheduling notifications and rebinding listener");
+            // Some OEMs (ColorOS/realme) do not rebind the listener after reboot or update.
+            SpendNotificationListenerService.requestRebindNow(context);
             rescheduleNotifications(context);
         }
     }

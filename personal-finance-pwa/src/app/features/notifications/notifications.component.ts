@@ -9,6 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import {
   ArrowDownLeft,
   Banknote,
@@ -50,7 +51,7 @@ import {
   NotificationInboxItem,
   PREDEFINED_EXPENSE_TYPES,
 } from '../../core/models';
-import { inboxItemLocalDate } from '../../core/utils/notification-inbox.util';
+import { evaluatePastedDetection, inboxItemLocalDate } from '../../core/utils/notification-inbox.util';
 import { CommentSuggestion, commentSuggestionsFor } from '../../core/utils/comment-suggestions';
 import { formatLocalTime, parseLocalDate, toLocalDateString } from '../../core/utils/local-date';
 
@@ -166,6 +167,26 @@ const SUGGESTION_HISTORY_DAYS = 120;
                 count: pendingSpendCount()
             }) }}
           </p>
+        </div>
+      }
+
+      <!-- ── 24h unlogged reminder + missed-alert fallback ─────── -->
+      @if (access.supported()) {
+        <div class="glass-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <p class="text-sm text-muted-foreground">
+            @if (inbox.unlogged24h().length > 0) {
+              {{ i18n.t('notifications.unlogged24h', { count: inbox.unlogged24h().length }) }}
+            } @else {
+              {{ 'notifications.missed.hint' | translate }}
+            }
+          </p>
+          <button
+            type="button"
+            class="shrink-0 rounded-full border border-border px-4 py-2 text-sm font-medium hover:bg-accent"
+            (click)="openMissed()"
+          >
+            {{ 'notifications.missed.button' | translate }}
+          </button>
         </div>
       }
 
@@ -326,6 +347,32 @@ const SUGGESTION_HISTORY_DAYS = 120;
     </div>
 
     <!-- ── Log / edit modal ─────────────────────────────────────── -->
+    <app-modal
+      [title]="'notifications.missed.title' | translate"
+      [isOpen]="missedOpen()"
+      [showActions]="false"
+      (cancelled)="closeMissed()"
+    >
+      <div class="flex flex-col gap-3">
+        <p class="text-sm text-muted-foreground">{{ 'notifications.missed.explain' | translate }}</p>
+        <textarea
+          rows="5"
+          class="w-full rounded-xl border border-border bg-background/60 p-3 text-sm"
+          [placeholder]="'notifications.missed.placeholder' | translate"
+          [ngModel]="missedText()"
+          (ngModelChange)="missedText.set($event)"
+        ></textarea>
+        <button
+          type="button"
+          class="gradient-primary rounded-full px-4 py-2 text-sm font-semibold text-white shadow-glow disabled:opacity-50"
+          [disabled]="missedBusy() || !missedText().trim()"
+          (click)="onSubmitMissed()"
+        >
+          {{ 'notifications.missed.submit' | translate }}
+        </button>
+      </div>
+    </app-modal>
+
     <app-modal
       [title]="(logMode().kind === 'create' ? 'notifications.log.title' : 'notifications.log.editTitle') | translate"
       [isOpen]="logTarget() !== null"
@@ -666,7 +713,69 @@ export class NotificationsComponent implements OnInit, OnDestroy {
     });
   }
 
+  readonly missedOpen = signal(false);
+  readonly missedText = signal('');
+  readonly missedBusy = signal(false);
+  private readonly route = inject(ActivatedRoute);
+
+  openMissed(): void {
+    if (!this.access.supported()) return;
+    this.missedText.set('');
+    this.missedOpen.set(true);
+  }
+
+  closeMissed(): void {
+    this.missedOpen.set(false);
+  }
+
+  /** Parses the pasted text with the listener's classifier, dedupes, then adds a pending inbox item. */
+  async onSubmitMissed(): Promise<void> {
+    const text = this.missedText().trim();
+    if (!text || this.missedBusy()) return;
+    this.missedBusy.set(true);
+    try {
+      await this.inbox.load();
+      const parsed = await this.access.parseMessage(text, this.currencyService.currency());
+      if (parsed.result === 'statement') {
+        await this.store.processCardStatementDetections();
+        this.feedback.success(this.i18n.t('notifications.missed.statement'));
+        this.closeMissed();
+        return;
+      }
+      if (parsed.result !== 'candidate' || !parsed.kind || !parsed.amount) {
+        this.feedback.warning(this.i18n.t('notifications.missed.unrecognized'));
+        return;
+      }
+      const candidate = {
+        kind: parsed.kind,
+        amount: parsed.amount,
+        currency: parsed.currency ?? this.currencyService.currency(),
+        comment: parsed.comment ?? '',
+        sourceApp: parsed.sourceApp ?? '',
+        cardLast4: parsed.cardLast4,
+      };
+      const verdict = evaluatePastedDetection(candidate, this.inbox.items(), this.store.entries());
+      if (verdict !== 'new') {
+        this.feedback.info(this.i18n.t(
+          verdict === 'duplicate-logged' ? 'notifications.missed.alreadyLogged' : 'notifications.missed.alreadyInbox',
+        ));
+        this.closeMissed();
+        return;
+      }
+      await this.inbox.addPasted(candidate);
+      this.feedback.success(this.i18n.t('notifications.missed.added'));
+      this.closeMissed();
+    } catch {
+      this.feedback.warning(this.i18n.t('notifications.missed.failed'));
+    } finally {
+      this.missedBusy.set(false);
+    }
+  }
+
   ngOnInit(): void {
+    if (this.route.snapshot.queryParamMap.get('missed') === '1') {
+      void this.access.refreshStatus().then(() => this.openMissed());
+    }
     void this.inbox.load();
     void this.access.refreshStatus();
   }

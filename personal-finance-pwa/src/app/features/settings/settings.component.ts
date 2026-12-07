@@ -1008,6 +1008,23 @@ interface BeforeInstallPromptEvent extends Event {
                   <lucide-icon [img]="refreshCwIcon" class="h-4 w-4" />
                   {{ 'settings.spendPrompts.refresh' | translate }}
                 </button>
+                <button
+                  type="button"
+                  (click)="router.navigate(['/notifications'], { queryParams: { missed: '1' } })"
+                  class="inline-flex items-center gap-2 rounded-xl border border-border bg-background/60 px-4 py-2.5 text-sm font-medium hover:border-primary/40"
+                >
+                  {{ 'notifications.missed.button' | translate }}
+                </button>
+                @if (spendNotificationAccess.permissionGranted()) {
+                  <button
+                    type="button"
+                    (click)="spendNotificationAccess.openBackgroundSettings()"
+                    class="inline-flex items-center gap-2 rounded-xl border border-border bg-background/60 px-4 py-2.5 text-sm font-medium hover:border-primary/40"
+                  >
+                    <lucide-icon [img]="externalLinkIcon" class="h-4 w-4" />
+                    {{ 'settings.spendPrompts.keepAlive' | translate }}
+                  </button>
+                }
               </div>
             </div>
           }
@@ -1551,7 +1568,7 @@ export class SettingsComponent implements OnInit, OnDestroy {
   readonly backupModeService = inject(BackupModeService);
   private readonly googleDriveService = inject(GoogleDriveService);
   private readonly storageService = inject(StorageService);
-  private readonly router = inject(Router);
+  readonly router = inject(Router);
   readonly i18n = inject(I18nService);
   readonly currencyService = inject(CurrencyService);
   readonly aiSettingsService = inject(AiSettingsService);

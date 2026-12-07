@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
@@ -15,6 +15,7 @@ import {
   Bell,
   Inbox,
   Users,
+  Plus,
 } from 'lucide-angular';
 import { Preferences } from '@capacitor/preferences';
 import { PENDING_CIRCLE_JOIN_KEY } from '../../../core/models/circle.model';
@@ -27,6 +28,9 @@ import { ExpenseStore, noCcAccountForExpense$ } from '../../../core/services/exp
 import { CircleSyncService } from '../../../core/services/circle-sync.service';
 import { NotificationInboxService } from '../../../core/services/notification-inbox.service';
 import { UserFeedbackService } from '../../../core/services/user-feedback.service';
+import { LogExpenseSheetService } from '../../../core/services/log-expense-sheet.service';
+import { shouldRedirectToIncomeSetup } from '../../../core/guards/setup-income-gate';
+import { shouldShowLogFab } from './log-fab-visibility';
 import { TranslatePipe } from '../../pipes';
 
 interface NavItem {
@@ -45,7 +49,7 @@ interface NavItem {
     {
       provide: LUCIDE_ICONS,
       multi: true,
-      useValue: new LucideIconProvider({ CalendarDays, CalendarRange, SlidersHorizontal, WalletCards, LayoutDashboard, Settings, Bell, Inbox, Users }),
+      useValue: new LucideIconProvider({ CalendarDays, CalendarRange, SlidersHorizontal, WalletCards, LayoutDashboard, Settings, Bell, Inbox, Users, Plus }),
     },
   ],
   styles: [`
@@ -158,6 +162,31 @@ interface NavItem {
       background: color-mix(in oklab, var(--primary) 12%, transparent);
     }
 
+    /* ── Floating "Log expense" button (mobile only) ──
+       Portrait: sits above the floating nav pill (14px gap + 56px tab + 12px
+       padding = 82px tall) with a 14px gap. Landscape: bottom-right corner,
+       clear of the left side rail. Safe-area insets respected on both. */
+    .log-fab {
+      position: fixed;
+      right: calc(16px + env(safe-area-inset-right, 0px));
+      bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+      z-index: 45;
+      display: grid;
+      place-items: center;
+      width: 56px;
+      height: 56px;
+      border-radius: 999px;
+      border: none;
+      color: #ffffff;
+      background: var(--gradient-primary);
+      box-shadow:
+        0 12px 28px -6px color-mix(in oklab, var(--primary) 55%, transparent),
+        0 2px 8px rgba(0, 0, 0, 0.15);
+      -webkit-tap-highlight-color: transparent;
+      transition: transform 0.2s ease;
+    }
+    .log-fab:active { transform: scale(0.92); }
+
     /* ══════════════════════════════════════════════════════════
        LANDSCAPE (mobile < 887px) — Gradient left side rail
     ══════════════════════════════════════════════════════════ */
@@ -204,9 +233,11 @@ interface NavItem {
       .mobile-bottom-nav { display: none !important; }
       .mobile-side-rail  { display: flex; }
       .landscape-pl      { padding-left: 60px; }
+      .log-fab           { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
     }
 
     @media (min-width: 887px) {
+      .log-fab           { display: none !important; }
       .mobile-bottom-nav { display: none !important; }
       .mobile-side-rail  { display: none !important; }
       .landscape-pl      { padding-left: 0; }
@@ -389,6 +420,19 @@ interface NavItem {
           }
         </nav>
 
+        <!-- ══ MOBILE: floating "Log expense" (+) button ═══════════ -->
+        @if (showLogFab()) {
+          <button
+            type="button"
+            class="log-fab focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            data-testid="log-expense-fab"
+            [attr.aria-label]="'daily.log.title' | translate"
+            (click)="openLogExpense()"
+          >
+            <lucide-icon [img]="plusIcon" class="h-6 w-6" style="stroke-width: 2.5;" aria-hidden="true" />
+          </button>
+        }
+
       }
 
     </div>
@@ -416,6 +460,38 @@ export class AppShellComponent {
   readonly settingsIcon = Settings;
   readonly inboxIcon = Inbox;
   readonly usersIcon = Users;
+  readonly plusIcon = Plus;
+
+  private readonly logSheet = inject(LogExpenseSheetService);
+  private readonly currentUrl = signal(this.router.url);
+  /** True while any `aria-modal="true"` dialog is in the DOM (any component's). */
+  private readonly modalOpen = signal(false);
+
+  /** Mobile floating + button: see log-fab-visibility.ts for the rules. */
+  showLogFab(): boolean {
+    return shouldShowLogFab({
+      navigationVisible: this.showNavigation(),
+      modalOpen: this.modalOpen(),
+      url: this.currentUrl(),
+      incomeSetupPending: shouldRedirectToIncomeSetup(
+        '/daily',
+        this.expenseStore.driveFileId(),
+        this.expenseStore.monthlyIncome(),
+      ),
+    });
+  }
+
+  /** Open the log-expense popup (hosted by the Daily page) from any page. */
+  async openLogExpense(): Promise<void> {
+    const onDaily = () => this.router.url.split('?')[0].split('#')[0] === '/daily';
+    // Navigate through the route guards first; if one redirects elsewhere
+    // (e.g. income onboarding) do not open the popup on the wrong page.
+    if (!onDaily()) {
+      await this.router.navigate(['/daily']);
+      if (!onDaily()) return;
+    }
+    this.logSheet.show();
+  }
 
 
 
@@ -473,8 +549,32 @@ export class AppShellComponent {
     this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
       if (event instanceof NavigationEnd) {
         this.activeMobileIndex.set(this.indexForUrl(event.urlAfterRedirects));
+        this.currentUrl.set(event.urlAfterRedirects);
       }
     });
+
+    // Track open dialogs so the + button hides under them. Every dialog in the
+    // app (ModalComponent, detail popups, receipt editor, the log sheet) sets
+    // aria-modal="true", so one DOM watch covers them all without per-modal wiring.
+    if (typeof MutationObserver !== 'undefined') {
+      let scheduled = false;
+      const check = (): void => {
+        scheduled = false;
+        this.modalOpen.set(!!document.querySelector('[aria-modal="true"]'));
+      };
+      const observer = new MutationObserver(() => {
+        if (scheduled) return;
+        scheduled = true;
+        requestAnimationFrame(check);
+      });
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['aria-modal'],
+      });
+      inject(DestroyRef).onDestroy(() => observer.disconnect());
+    }
 
     noCcAccountForExpense$.pipe(takeUntilDestroyed()).subscribe(() => {
       this.feedback.info(

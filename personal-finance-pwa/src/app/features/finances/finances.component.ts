@@ -421,9 +421,9 @@ type FinanceFilter = 'all' | FinanceSection;
                       <h2 class="col-span-2 col-start-2 row-start-1 line-clamp-2 min-w-0 break-words text-sm font-semibold leading-snug sm:col-span-1 sm:col-start-2 sm:self-end sm:text-base">{{ account.name }}</h2>
                       <div class="contents text-xs text-muted-foreground sm:col-start-2 sm:row-start-2 sm:flex sm:min-w-0 sm:flex-wrap sm:items-center sm:gap-x-2 sm:gap-y-0.5 sm:self-start">
                         <span class="col-start-2 row-start-2 min-w-0">{{ accountTypeLabel(account.type) }}</span>
-                        @if (account.isDefault || accountIssue) {
+                        @if (isMyDefault(account.id) || accountIssue) {
                           <div class="col-span-3 col-start-2 row-start-3 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 sm:contents">
-                            @if (account.isDefault) {
+                            @if (isMyDefault(account.id)) {
                               <span class="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
                                 <lucide-icon name="star" class="h-3 w-3" />
                                 {{ 'finances.accounts.defaultBadge' | translate }}
@@ -458,7 +458,7 @@ type FinanceFilter = 'all' | FinanceSection;
                       @let accountAdjustmentsKey = 'account-adjustments:' + account.id;
 
                       <div class="flex flex-wrap items-center gap-2">
-                        @if (!account.isDefault) {
+                        @if (!isMyDefault(account.id)) {
                           <button type="button" class="rounded-xl border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground transition hover:bg-accent" (click)="setDefault(account)">
                             {{ 'finances.accounts.makeDefault' | translate }}
                           </button>
@@ -1547,7 +1547,7 @@ export class FinancesComponent {
       type: account.type,
       balance: account.balance,
       allowOverdraft: account.allowOverdraft,
-      isDefault: account.isDefault,
+      isDefault: this.isMyDefault(account.id),
     });
     this.showAccountForm.set(true);
   }
@@ -2294,6 +2294,11 @@ export class FinancesComponent {
   debtProgress(debt: DebtAccount): number {
     if (debt.principalAmount <= 0) return 0;
     return Math.min(100, Math.max(0, (this.debtPaidAmount(debt) / debt.principalAmount) * 100));
+  }
+
+  /** True when this account is the CURRENT user's default (per member, not shared). */
+  isMyDefault(accountId: string): boolean {
+    return this.expenseStore.defaultAccount()?.id === accountId;
   }
 
   defaultAccountName(): string {

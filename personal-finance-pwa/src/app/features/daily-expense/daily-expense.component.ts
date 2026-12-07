@@ -1,6 +1,8 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
+  ElementRef,
   HostListener,
   OnDestroy,
   OnInit,
@@ -8,7 +10,7 @@ import {
   effect,
   inject,
   signal,
-  untracked, isDevMode } from '@angular/core';
+  untracked, isDevMode, viewChild } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -57,6 +59,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { SubscriptionService } from '../../core/services/subscription.service';
 import { BackupModeService, OwnerRole } from '../../core/services/backup-mode.service';
 import { UserFeedbackService } from '../../core/services/user-feedback.service';
+import { LogExpenseSheetService } from '../../core/services/log-expense-sheet.service';
 import { DailyExpenseDraft, DailyExpenseDraftService } from '../../core/services/daily-expense-draft.service';
 import { AssetAccount, DebtAccount, ExpenseEntry, ExpenseReceipt } from '../../core/models';
 
@@ -80,8 +83,9 @@ import {
   getCategoryIdByName,
 } from '../../core/models/category-definitions';
 import { compressBillImage, compressedBillToFile } from '../../core/utils/bill-image';
-import { formatLocalTime, parseLocalDate, toLocalDateString } from '../../core/utils/local-date';
+import { formatLocalTime, moveToMonth, parseLocalDate, shiftLocalDate, toLocalDateString } from '../../core/utils/local-date';
 import { dailyBudgetAmount, dailyTypeLimit } from '../../core/utils/budget-summary.util';
+import { buildCardUpdateChips, CardUpdateChip } from '../../core/utils/credit-card-summary.util';
 import { Capacitor } from '@capacitor/core';
 
 interface SplitBillRow {
@@ -154,14 +158,14 @@ interface ReceiptEditorState {
            without scrolling and stays until the user dismisses it. -->
 
       <!-- Hero glass card -->
-      <div class="mb-4 glass-card relative overflow-hidden p-5 md:p-8">
-        <div class="flex items-center justify-between gap-4">
-          <div>
-            <p class="text-xs font-medium uppercase tracking-widest text-muted-foreground">
-              {{ selectedDateLabel() }}
-            </p>
-              <h1 class="mt-1 text-2xl font-semibold tracking-tight md:text-3xl">{{ dateStr() }}</h1>
-              <p class="mt-2 text-sm text-muted-foreground">
+      <div class="mb-4 glass-card relative overflow-hidden p-3 md:p-4">
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <h1 class="truncate text-xs font-medium text-muted-foreground" data-testid="hero-date">
+              <span class="uppercase tracking-widest">{{ selectedDateLabel() }}</span>
+              <span aria-hidden="true"> · </span>{{ dateStr() }}
+            </h1>
+            <p class="mt-1 text-sm text-muted-foreground">
               {{ 'daily.hero.spentPrefix' | translate }}
               <span class="font-semibold text-foreground">{{ totalToday() | currencyFormat }}</span>
               {{ 'daily.hero.of' | translate }}
@@ -173,9 +177,41 @@ interface ReceiptEditorState {
             [value]="dayPct()"
             [label]="dayPct() + '%'"
             [sub]="'daily.progress.used' | translate"
-            [size]="88"
+            [size]="56"
           />
         </div>
+
+        <!-- Important updates: one compact chip per active credit card
+             (hidden when there are none). Scrolls sideways when many. -->
+        @if (cardUpdateChips().length > 0) {
+          <div
+            class="relative mt-3 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            role="list"
+            [attr.aria-label]="'daily.cards.title' | translate"
+            data-testid="card-updates"
+          >
+            @for (chip of cardUpdateChips(); track chip.debtId) {
+              <button
+                type="button"
+                role="listitem"
+                class="flex min-w-[9.5rem] shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-left"
+                [class]="chip.kind === 'overdue' || chip.kind === 'dueToday'
+                  ? 'border-destructive/40 bg-destructive/10'
+                  : chip.kind === 'paid'
+                    ? 'border-border bg-card/60'
+                    : 'border-warning/40 bg-warning/10'"
+                [attr.data-testid]="'card-update-' + chip.debtId"
+                (click)="openFinances()"
+              >
+                <lucide-icon name="credit-card" [size]="16" class="shrink-0 text-muted-foreground"></lucide-icon>
+                <span class="min-w-0">
+                  <span class="block truncate text-xs font-semibold">{{ chip.name }}</span>
+                  <span class="block truncate text-[11px] text-muted-foreground">{{ cardChipText(chip) }}</span>
+                </span>
+              </button>
+            }
+          </div>
+        }
         <!-- Decorative gradient blob - contained within card -->
         <div
           aria-hidden="true"
@@ -187,9 +223,47 @@ interface ReceiptEditorState {
       <!-- Two-column grid: stacks on mobile, 50/50 on tablet, 3/5 + 2/5 on desktop -->
       <div class="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-5">
 
-        <!-- Log Expense SectionCard -->
-        <app-section-card
+        <!-- Log Expense: inline card on desktop; on mobile (<887px, same
+             breakpoint as the app-shell nav) a bottom-sheet popup opened by the
+             shell's floating + button or the entry edit button. One form, one
+             set of handlers: only the wrapper chrome differs by viewport. -->
+        <div
           class="xl:col-span-3"
+          [class]="logSheetOpen()
+            ? 'max-[886px]:fixed max-[886px]:inset-0 max-[886px]:z-[65] max-[886px]:flex max-[886px]:items-end'
+            : 'max-[886px]:hidden'"
+        >
+          @if (logSheetOpen()) {
+            <div
+              class="fixed inset-0 bg-black/50"
+              (click)="closeLogSheet()"
+              aria-hidden="true"
+            ></div>
+          }
+          <div
+            #logSheetPanel
+            tabindex="-1"
+            class="relative w-full min-w-0 outline-none max-[886px]:max-h-[92dvh] max-[886px]:overflow-y-auto max-[886px]:rounded-t-3xl max-[886px]:border-t max-[886px]:border-border max-[886px]:bg-card max-[886px]:pb-[env(safe-area-inset-bottom)] max-[886px]:shadow-2xl"
+            [attr.role]="logSheetOpen() ? 'dialog' : null"
+            [attr.aria-modal]="logSheetOpen() ? 'true' : null"
+            [attr.aria-label]="logSheetOpen() ? ('daily.log.title' | translate) : null"
+            (keydown.escape)="logSheetOpen() && closeLogSheet()"
+          >
+            <!-- Sheet grab handle + close (mobile only) -->
+            <div class="sticky top-0 z-10 hidden items-center justify-center bg-card pb-1 pt-2 max-[886px]:flex">
+              <span class="h-1 w-10 rounded-full bg-border" aria-hidden="true"></span>
+              <button
+                type="button"
+                (click)="closeLogSheet()"
+                [attr.aria-label]="'common.cancel' | translate"
+                class="absolute right-3 top-2 grid h-9 w-9 place-items-center rounded-xl text-muted-foreground transition-all hover:bg-accent hover:text-foreground"
+              >
+                <lucide-icon name="x" class="h-4 w-4" />
+              </button>
+            </div>
+        <app-section-card
+          class="block"
+          className="max-[886px]:!border-0 max-[886px]:!bg-transparent max-[886px]:!shadow-none"
           [title]="'daily.log.title' | translate"
           [description]="'daily.log.description' | translate"
         >
@@ -788,6 +862,8 @@ interface ReceiptEditorState {
 
           </form>
         </app-section-card>
+          </div>
+        </div>
 
         <!-- Today's Entries SectionCard -->
         <app-section-card
@@ -797,7 +873,7 @@ interface ReceiptEditorState {
           [description]="entriesDescription()"
         >
           <!-- Date selector header -->
-          <div class="mb-4 flex items-center justify-between gap-3">
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-3" data-testid="entries-date-browser">
             <div class="flex items-center gap-2">
               <lucide-icon name="calendar" class="h-4 w-4 text-muted-foreground" />
               <span class="text-sm font-medium">{{ selectedDateLabel() }}</span>
@@ -810,6 +886,41 @@ interface ReceiptEditorState {
                   {{ 'daily.entries.goToday' | translate }}
                 </button>
               }
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="browse-prev-day"
+                (click)="shiftSelectedDay(-1)"
+                aria-label="Previous day"
+                class="grid h-8 w-8 place-items-center rounded-lg border border-border text-muted-foreground hover:bg-accent hover:text-foreground"
+              >&lsaquo;</button>
+              <input
+                type="date"
+                data-testid="browse-date"
+                aria-label="Browse by day"
+                [value]="selectedDate()"
+                [max]="maxDate"
+                (change)="onDateChange($event)"
+                class="min-w-0 rounded-lg border border-border bg-card/60 px-2 py-1 text-xs font-medium outline-none focus:border-primary"
+              />
+              <input
+                type="month"
+                data-testid="browse-month"
+                aria-label="Browse by month"
+                [value]="selectedDate().slice(0, 7)"
+                [max]="maxDate.slice(0, 7)"
+                (change)="onMonthChange($event)"
+                class="min-w-0 rounded-lg border border-border bg-card/60 px-2 py-1 text-xs font-medium outline-none focus:border-primary"
+              />
+              <button
+                type="button"
+                data-testid="browse-next-day"
+                (click)="shiftSelectedDay(1)"
+                [disabled]="selectedDate() >= maxDate"
+                aria-label="Next day"
+                class="grid h-8 w-8 place-items-center rounded-lg border border-border text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
+              >&rsaquo;</button>
             </div>
           </div>
 
@@ -1417,6 +1528,20 @@ export class DailyExpenseComponent implements OnInit, OnDestroy {
   private readonly draftService = inject(DailyExpenseDraftService);
   readonly subscriptionService = inject(SubscriptionService);
   readonly router = inject(Router);
+  private readonly logSheet = inject(LogExpenseSheetService);
+
+  // ─── Mobile "Log expense" bottom sheet ────────────────────────────────────
+  // Same breakpoint as the app-shell's mobile chrome (bottom nav / side rail).
+  // On mobile the form is hidden until the sheet is opened (page FAB or the
+  // edit button); on desktop it stays inline and these signals have no effect.
+  private readonly mobileQuery =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 886px)')
+      : null;
+  private readonly isMobileViewport = signal(this.mobileQuery?.matches ?? false);
+  /** True only while the form is shown as a popup (mobile + opened). */
+  readonly logSheetOpen = computed(() => this.isMobileViewport() && this.logSheet.isOpen());
+  private readonly logSheetPanel = viewChild<ElementRef<HTMLElement>>('logSheetPanel');
 
   // ─── Reactive form ────────────────────────────────────────────────────────
   readonly form = this.fb.group({
@@ -1608,6 +1733,36 @@ export class DailyExpenseComponent implements OnInit, OnDestroy {
 
   // ─── Max date for date picker (today) ─────────────────────────────────────
   readonly maxDate = toLocalDateString();
+
+  // ─── Credit-card updates strip (hero card) ───────────────────────────────
+  readonly cardUpdateChips = computed(() =>
+    buildCardUpdateChips(this.expenseStore.debts(), {
+      entries: this.expenseStore.entries(),
+      adjustments: this.expenseStore.debtAdjustments(),
+      payments: this.expenseStore.debtPayments(),
+    })
+  );
+
+  cardChipText(chip: CardUpdateChip): string {
+    const amount = this.currencyService.format(chip.amount);
+    const days = Math.abs(chip.daysRemaining ?? 0);
+    switch (chip.kind) {
+      case 'overdue':
+        return this.i18n.t('daily.cards.overdue', { days, amount });
+      case 'dueToday':
+        return this.i18n.t('daily.cards.dueToday', { amount });
+      case 'due':
+        return this.i18n.t('daily.cards.due', { days, amount });
+      case 'unpaid':
+        return this.i18n.t('daily.cards.unpaid', { amount });
+      default:
+        return this.i18n.t('daily.cards.paid', { amount });
+    }
+  }
+
+  openFinances(): void {
+    void this.router.navigate(['/finances']);
+  }
 
   // ─── Section card title for entries ──────────────────────────────────────
   readonly entriesSectionTitle = computed(() =>
@@ -1805,6 +1960,23 @@ export class DailyExpenseComponent implements OnInit, OnDestroy {
   private suppressDraftSave = false;
 
   constructor() {
+    const mq = this.mobileQuery;
+    const onMobileChange = (e: MediaQueryListEvent): void => this.isMobileViewport.set(e.matches);
+    mq?.addEventListener?.('change', onMobileChange);
+    inject(DestroyRef).onDestroy(() => {
+      mq?.removeEventListener?.('change', onMobileChange);
+      // Leaving the page must not leave a stale "open" flag for the next visit.
+      this.logSheet.hide();
+    });
+
+    // Move focus into the popup when it opens (dialog a11y); the modal
+    // component does the same for its dialogs.
+    effect(() => {
+      if (!this.logSheetOpen()) return;
+      const panel = this.logSheetPanel()?.nativeElement;
+      if (panel) setTimeout(() => panel.focus(), 0);
+    });
+
     // Last-month overspend alert as a PERSISTENT toast (stays until the user
     // dismisses it) — the old inline banner sat at the top of the page and was
     // easy to miss. Shown once per category per session: marking the type
@@ -2858,6 +3030,9 @@ export class DailyExpenseComponent implements OnInit, OnDestroy {
         // Create new entry
         await this.createEntry();
       }
+      // Saved: dismiss the mobile popup so the entries list (and the new entry,
+      // scrolled into view by the save helpers) is visible. No-op on desktop.
+      this.logSheet.hide();
     } catch (error) {
       console.error('[DailyExpense] Failed to save expense:', error);
       this.receiptError.set(this.receiptError() ?? this.i18n.t('daily.receipt.uploadFailed'));
@@ -3140,12 +3315,29 @@ export class DailyExpenseComponent implements OnInit, OnDestroy {
       comment: entry.comment || '',
     });
 
-    // Scroll to form
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (this.isMobileViewport()) {
+      // Mobile: the form lives in the popup.
+      this.logSheet.show();
+    } else {
+      // Desktop: the form is inline; scroll to it.
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  // ─── Mobile log sheet: backdrop / close button ────────────────────────────
+  /** Dismiss the popup. In edit mode this also abandons the edit; a new-entry
+   *  draft is kept (it is persisted as usual and restored on the next open). */
+  closeLogSheet(): void {
+    if (this.isEditMode()) {
+      this.cancelEdit();
+    } else {
+      this.logSheet.hide();
+    }
   }
 
   // ─── Cancel edit ──────────────────────────────────────────────────────────
   cancelEdit(): void {
+    this.logSheet.hide();
     this.editingEntry.set(null);
     this.clearSelectedReceipt();
     const date = this.selectedDate();
@@ -3231,6 +3423,18 @@ export class DailyExpenseComponent implements OnInit, OnDestroy {
     const newDate = input.value; // YYYY-MM-DD format
     if (isDevMode()) { console.log('[DailyExpense] Date changed to:', newDate); }
     this.setActiveDate(newDate);
+  }
+
+  /** Month picker: keep the day-of-month where possible, never beyond today. */
+  onMonthChange(event: Event): void {
+    const next = moveToMonth((event.target as HTMLInputElement).value, this.selectedDate(), this.maxDate);
+    if (next) this.setActiveDate(next);
+  }
+
+  shiftSelectedDay(delta: number): void {
+    const next = shiftLocalDate(this.selectedDate(), delta);
+    if (next > this.maxDate) return;
+    this.setActiveDate(next);
   }
 
   goToToday(): void {

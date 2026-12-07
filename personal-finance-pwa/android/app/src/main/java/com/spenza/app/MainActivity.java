@@ -23,6 +23,9 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         // Initialize notification channels for reliable delivery
         NotificationChannelManager.createNotificationChannels(this);
 
+        // Re-bind the spend notification listener if access is granted but it was killed.
+        SpendNotificationListenerService.requestRebindIfStale(this);
+
         // Keep the daily streak reminder armed while the streak widget is in use.
         if (StreakReminderScheduler.hasStreakWidget(this)) {
             StreakReminderScheduler.scheduleDailyStreakReminder(this);

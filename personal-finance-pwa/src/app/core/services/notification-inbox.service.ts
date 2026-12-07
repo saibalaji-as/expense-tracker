@@ -11,6 +11,8 @@ import {
   findAutoMatches,
   inboxItemMatchesUser,
   parseInbox,
+  PastedCandidate,
+  unloggedWithin24h,
   pendingTotal,
 } from '../utils/notification-inbox.util';
 
@@ -34,6 +36,8 @@ export class NotificationInboxService {
   readonly pendingItems = computed(() =>
     this.items().filter((item) => item.status === 'pending'),
   );
+  /** Pending alerts from the last 24h (reminder summary). */
+  readonly unlogged24h = computed(() => unloggedWithin24h(this.items()));
   readonly pendingCount = computed(() => this.pendingItems().length);
   readonly handledItems = computed(() =>
     this.items().filter((item) => item.status !== 'pending'),
@@ -62,6 +66,38 @@ export class NotificationInboxService {
     } finally {
       this.loaded.set(true);
     }
+  }
+
+  /**
+   * Adds a detection from a user-pasted message (already deduped by the caller)
+   * as a pending item, in the same raw store/format the native listener writes.
+   */
+  async addPasted(candidate: PastedCandidate): Promise<void> {
+    const item: NotificationInboxItem = {
+      id: crypto.randomUUID(),
+      userEmail: this.auth.userEmail() ?? null,
+      detectedAt: new Date().toISOString(),
+      kind: candidate.kind,
+      amount: candidate.amount,
+      currency: candidate.currency,
+      comment: candidate.comment,
+      sourceApp: candidate.sourceApp,
+      cardLast4: candidate.cardLast4,
+      status: 'pending',
+    };
+    this.items.update((items) => [item, ...items]);
+    const task = this.#writeQueue.then(async () => {
+      const raw = await this.storage.get(NOTIFICATION_INBOX_STORAGE_KEY);
+      let all: unknown[] = [];
+      try {
+        const parsed = raw ? JSON.parse(raw) : [];
+        all = Array.isArray(parsed) ? parsed : [];
+      } catch { /* start fresh */ }
+      all.push(item);
+      await this.storage.set(NOTIFICATION_INBOX_STORAGE_KEY, JSON.stringify(all));
+    });
+    this.#writeQueue = task.catch(() => undefined);
+    return task;
   }
 
   async markLogged(itemId: string, linkedEntryId?: string): Promise<void> {

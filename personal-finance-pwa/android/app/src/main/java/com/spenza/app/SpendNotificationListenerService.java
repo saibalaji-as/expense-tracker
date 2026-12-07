@@ -5,10 +5,13 @@ import android.app.Notification;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Bundle;
 import android.os.Parcelable;
 import android.service.notification.NotificationListenerService;
@@ -21,21 +24,63 @@ import androidx.core.content.ContextCompat;
 
 import org.json.JSONObject;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 public class SpendNotificationListenerService extends NotificationListenerService {
     private static final String TAG = "SpendNotification";
     private static final long DEDUPE_WINDOW_MS = 10 * 60 * 1000L;
 
+    private static final long MESSAGE_DEDUPE_WINDOW_MS = 24 * 60 * 60 * 1000L;
+    private static final int MAX_MESSAGES_PER_POST = 10;
+    private static final Object DEDUPE_LOCK = new Object();
+    private static volatile boolean connected = false;
+
+    static boolean isConnected() {
+        return connected;
+    }
+
+    /**
+     * ColorOS/realme (and other aggressive OEMs) can leave the listener unbound even though
+     * notification access is granted. Toggling the component and calling requestRebind
+     * makes the system bind it again without the user revisiting Settings.
+     */
+    static void requestRebindNow(Context context) {
+        try {
+            ComponentName component = new ComponentName(context, SpendNotificationListenerService.class);
+            PackageManager pm = context.getPackageManager();
+            pm.setComponentEnabledSetting(component, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+            pm.setComponentEnabledSetting(component, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                NotificationListenerService.requestRebind(component);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Could not request listener rebind", e);
+        }
+    }
+
+    /** Delayed so a normal system bind after process start can finish first. */
+    static void requestRebindIfStale(final Context context) {
+        final Context app = context.getApplicationContext();
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            boolean enabled = WidgetExpenseQueue.prefs(app)
+                .getBoolean(WidgetExpenseConstants.SPEND_NOTIFICATION_PROMPTS_ENABLED_KEY, false);
+            if (enabled && !connected) requestRebindNow(app);
+        }, 4000L);
+    }
+
     @Override
     public void onListenerConnected() {
         super.onListenerConnected();
+        connected = true;
         Log.d(TAG, "Notification listener connected");
     }
 
     @Override
     public void onListenerDisconnected() {
         super.onListenerDisconnected();
+        connected = false;
         Log.d(TAG, "Notification listener disconnected");
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             requestRebind(new ComponentName(this, SpendNotificationListenerService.class));
@@ -44,20 +89,79 @@ public class SpendNotificationListenerService extends NotificationListenerServic
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
+        try {
+            handlePosted(sbn);
+        } catch (Exception e) {
+            // Never let one odd notification break the listener.
+            Log.e(TAG, "Failed to process notification", e);
+        }
+    }
+
+    private void handlePosted(StatusBarNotification sbn) {
         if (sbn == null || sbn.getNotification() == null) return;
         if (getPackageName().equals(sbn.getPackageName())) return;
         if (!isPromptEnabled()) return;
 
         Notification notification = sbn.getNotification();
         if ((notification.flags & Notification.FLAG_ONGOING_EVENT) != 0) return;
+        if (notification.extras == null) return;
 
-        String text = collectText(notification);
         String currency = currentCurrency();
+        String pkg = sbn.getPackageName();
 
+        // Google Messages re-posts one conversation notification per sender and lists the
+        // recent messages in EXTRA_MESSAGES (and a group summary lists them again). Handle
+        // each message on its own, de-duplicated by message identity, instead of gluing
+        // old and new messages into one string (which let an old OTP/"failed" message
+        // veto a new debit, or hid a new debit behind an old amount).
+        List<String[]> units = collectMessageUnits(notification);
+        boolean isGroupSummary = (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
+        // A bare group summary only repeats its children's text; each child is delivered on
+        // its own, so skip the summary unless it carries real message objects (deduped above).
+        if (units.isEmpty() && !isGroupSummary) {
+            String text = collectText(notification);
+            if (!text.isEmpty()) units.add(new String[] { text, null });
+        }
+        for (String[] unit : units) {
+            processUnit(unit[0], unit[1], pkg, currency);
+        }
+    }
+
+    /** Returns {text, identity} pairs, newest last, capped. Empty when not message/inbox style. */
+    private List<String[]> collectMessageUnits(Notification notification) {
+        List<String[]> units = new ArrayList<>();
+        Bundle extras = notification.extras;
+        Parcelable[] messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (messages != null) {
+            for (Parcelable parcelable : messages) {
+                if (!(parcelable instanceof Bundle)) continue;
+                Bundle message = (Bundle) parcelable;
+                CharSequence text = message.getCharSequence("text");
+                if (text == null || text.toString().trim().isEmpty()) continue;
+                String value = text.toString().trim();
+                units.add(new String[] { value, "m:" + message.getLong("time", 0) + ":" + value.hashCode() });
+            }
+        }
+        if (units.isEmpty() && (notification.flags & Notification.FLAG_GROUP_SUMMARY) == 0) {
+            CharSequence[] lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+            if (lines != null) {
+                for (CharSequence line : lines) {
+                    if (line == null || line.toString().trim().isEmpty()) continue;
+                    String value = line.toString().trim();
+                    units.add(new String[] { value, "l:" + value.hashCode() });
+                }
+            }
+        }
+        // Newest messages are last; only look at the most recent few.
+        while (units.size() > MAX_MESSAGES_PER_POST) units.remove(0);
+        return units;
+    }
+
+    private void processUnit(String text, String identity, String pkg, String currency) {
         // A bank's credit-card statement message is the truth for the bill, not
         // a spend: hand its figures to the app instead of prompting.
         SpendNotificationClassifier.Classification classification =
-            SpendNotificationClassifier.classify(text, sbn.getPackageName(), currency);
+            SpendNotificationClassifier.classify(text, pkg, currency);
         if (classification.type == SpendNotificationClassifier.Type.CARD_STATEMENT) {
             if (classification.statement != null && CardStatementDetections.append(this, classification.statement)) {
                 showStatementDetected(classification.statement, currency);
@@ -65,8 +169,9 @@ public class SpendNotificationListenerService extends NotificationListenerServic
             return;
         }
 
-        SpendCandidate candidate = SpendCandidate.from(text, sbn.getPackageName(), currency);
-        if (candidate == null || isDuplicate(candidate)) return;
+        SpendCandidate candidate = SpendCandidate.from(text, pkg, currency);
+        if (candidate == null) return;
+        if (isDuplicate(candidate, identity)) return;
         // Persist BEFORE prompting: a swiped/cleared prompt (or a denied
         // POST_NOTIFICATIONS permission) must not lose the detection. The
         // in-app /notifications screen recovers pending items from this inbox.
@@ -116,18 +221,20 @@ public class SpendNotificationListenerService extends NotificationListenerServic
         builder.append(value);
     }
 
-    private boolean isDuplicate(SpendCandidate candidate) {
+    private boolean isDuplicate(SpendCandidate candidate, String identity) {
         SharedPreferences prefs = WidgetExpenseQueue.prefs(this);
         long now = System.currentTimeMillis();
-        String dedupe = candidate.dedupeKey();
-        String last = prefs.getString(WidgetExpenseConstants.SPEND_NOTIFICATION_DEDUPE_KEY, "");
-        long lastAt = prefs.getLong(WidgetExpenseConstants.SPEND_NOTIFICATION_DEDUPE_KEY + "_at", 0);
-        if (dedupe.equals(last) && now - lastAt < DEDUPE_WINDOW_MS) return true;
-        prefs.edit()
-            .putString(WidgetExpenseConstants.SPEND_NOTIFICATION_DEDUPE_KEY, dedupe)
-            .putLong(WidgetExpenseConstants.SPEND_NOTIFICATION_DEDUPE_KEY + "_at", now)
-            .apply();
-        return false;
+        // Message-identity keys are exact (timestamp + text), so a long window is safe and
+        // stops a re-posted conversation from re-prompting; plain notifications keep 10 min.
+        String key = identity != null ? candidate.sourcePackage + ":" + identity : candidate.dedupeKey();
+        long window = identity != null ? MESSAGE_DEDUPE_WINDOW_MS : DEDUPE_WINDOW_MS;
+        String prefKey = WidgetExpenseConstants.SPEND_NOTIFICATION_DEDUPE_KEY + "_log";
+        synchronized (DEDUPE_LOCK) {
+            RecentKeyLog log = RecentKeyLog.check(prefs.getString(prefKey, ""), key, now, window);
+            if (log.seen) return true;
+            prefs.edit().putString(prefKey, log.serialized).apply();
+            return false;
+        }
     }
 
     private void showPrompt(SpendCandidate candidate, String inboxId) {
@@ -267,7 +374,8 @@ public class SpendNotificationListenerService extends NotificationListenerServic
         return "INR";
     }
 
-    private static final class SpendCandidate {
+    /** Package-private: also used by SpendNotificationAccessPlugin.parseMessage (pasted text) so parsing is never forked. */
+    static final class SpendCandidate {
         final double amount;
         final String comment;
         final String sourcePackage;

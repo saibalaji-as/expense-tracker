@@ -141,3 +141,71 @@ export function pendingTotal(items: readonly NotificationInboxItem[], currency: 
     )
     .reduce((sum, item) => Math.round((sum + item.amount) * 100) / 100, 0);
 }
+
+/** Window for the "unlogged alerts" reminder and the pasted-message inbox duplicate check. */
+export const UNLOGGED_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** Pending detections captured within the last 24h (data already in the inbox; no new permission). */
+export function unloggedWithin24h(
+  items: readonly NotificationInboxItem[],
+  now: number = Date.now(),
+): NotificationInboxItem[] {
+  return items.filter((item) => {
+    if (item.status !== 'pending') return false;
+    const at = new Date(item.detectedAt).getTime();
+    return Number.isFinite(at) && at <= now && now - at <= UNLOGGED_WINDOW_MS;
+  });
+}
+
+/** Parsed output of the native `parseMessage` (same classifier the listener uses). */
+export interface PastedCandidate {
+  kind: NotificationInboxKind;
+  amount: number;
+  currency: string;
+  comment: string;
+  sourceApp: string;
+  cardLast4?: string;
+}
+
+export type PastedVerdict = 'new' | 'duplicate-inbox' | 'duplicate-logged';
+
+/**
+ * Decides whether a pasted message is already known.
+ * - inbox: a same-kind/amount/currency item (any status) captured in the last 24h,
+ *   or one with identical comment text.
+ * - logged: an expense on the same local day as `now` within the auto-match tolerance
+ *   (same rule `findAutoMatches` uses), for expense-like kinds.
+ */
+export function evaluatePastedDetection(
+  candidate: PastedCandidate,
+  items: readonly NotificationInboxItem[],
+  entries: readonly ExpenseEntry[],
+  now: number = Date.now(),
+): PastedVerdict {
+  const comment = candidate.comment.trim();
+  const inInbox = items.some((item) => {
+    if (comment && item.comment.trim() === comment) return true;
+    const at = new Date(item.detectedAt).getTime();
+    return (
+      item.kind === candidate.kind &&
+      item.currency === candidate.currency &&
+      Math.abs(item.amount - candidate.amount) < 0.005 &&
+      Number.isFinite(at) &&
+      now - at <= UNLOGGED_WINDOW_MS
+    );
+  });
+  if (inInbox) return 'duplicate-inbox';
+
+  if (candidate.kind === 'expense' || candidate.kind === 'cc-spend') {
+    const today = toLocalDateString(new Date(now));
+    const linked = new Set(items.map((item) => item.linkedEntryId).filter((id): id is string => !!id));
+    const logged = entries.some(
+      (entry) =>
+        !linked.has(entry.id) &&
+        entry.date === today &&
+        Math.abs(entry.amount - candidate.amount) <= AUTO_MATCH_AMOUNT_TOLERANCE,
+    );
+    if (logged) return 'duplicate-logged';
+  }
+  return 'new';
+}

@@ -36,6 +36,7 @@ import { BackupMode, BackupModeService } from './backup-mode.service';
 import { AppCurrency, CurrencyService } from './currency.service';
 import { AuthService } from './auth.service';
 import { toLocalDateString } from '../utils/local-date';
+import { defaultAccountStorageKey, resolveDefaultAccount } from '../utils/default-account.util';
 import { applyLedgerChanges, diffLedgerState, stableStringify, type LedgerStateView } from '../utils/family-ledger.util';
 import { ledgerDocId } from '../models/family-ledger.model';
 import { mergeAddOnly, mergeByUpdatedAt, mergeEntries } from '../utils/family-state-merge';
@@ -214,6 +215,8 @@ interface ExpenseState {
   cardOutstandingDiscrepancies: CardOutstandingDiscrepancy[];
   /** Captured bank statement messages that need the user's review before they are applied. */
   cardStatementDetections: CardStatementDetection[];
+  /** This user's own default account. Per user, device-local, never synced to the family or backup. */
+  defaultAccountId: string | null;
 }
 
 // ─── Store ────────────────────────────────────────────────────────────────────
@@ -242,6 +245,7 @@ export const ExpenseStore = signalStore(
     balanceDiscrepancies: [],
     cardOutstandingDiscrepancies: [],
     cardStatementDetections: [],
+    defaultAccountId: null,
   }),
 
   // Expense views never include credit-card bill payments (the purchases were
@@ -283,10 +287,7 @@ export const ExpenseStore = signalStore(
 
     activeAccounts: computed(() => store.accounts().filter((account) => !account.archived)),
 
-    defaultAccount: computed(() => {
-      const activeAccounts = store.accounts().filter((account) => !account.archived);
-      return activeAccounts.find((account) => account.isDefault) ?? activeAccounts[0] ?? null;
-    }),
+    defaultAccount: computed(() => resolveDefaultAccount(store.accounts(), store.defaultAccountId())),
 
     totalAssets: computed(() =>
       store.accounts()
@@ -1444,8 +1445,8 @@ export const ExpenseStore = signalStore(
             (payment.accountId
               ? store.accounts().find((a) => a.id === payment.accountId && !a.archived)
               : undefined)
-            ?? store.accounts().find((a) => a.isDefault && !a.archived)
-            ?? store.accounts().find((a) => !a.archived);
+            ?? store.defaultAccount()
+            ?? undefined;
           if (!account) {
             retryRawItems.push(item.raw);
             continue;
@@ -1820,6 +1821,20 @@ export const ExpenseStore = signalStore(
      * already durable here. A Drive failure is NOT thrown — it is retried in the
      * background. We never tell the user "not saved" for data we have kept.
      */
+    const personalDefaultKey = (): string | null => {
+      const who = authService.userEmail() ?? authService.firebaseUid();
+      return who ? defaultAccountStorageKey(who) : null;
+    };
+
+    /** Per-user default account: local to this member, never written to the shared ledger/backup. */
+    const setPersonalDefault = async (accountId: string): Promise<void> => {
+      patchState(store, { defaultAccountId: accountId });
+      const key = personalDefaultKey();
+      if (key) {
+        try { await storageService.set(key, accountId); } catch { /* in-memory value still applies */ }
+      }
+    };
+
     const markLocalChangeAndPersist = async (): Promise<void> => {
       localRevision += 1;
       // Durable-first, NOT queued behind an in-flight Drive write: a slow Drive
@@ -2195,7 +2210,9 @@ export const ExpenseStore = signalStore(
 
         const now = new Date().toISOString();
         const actor = activityActor();
-        const shouldDefault = input.isDefault || store.accounts().filter((account) => !account.archived).length === 0;
+        // Shared isDefault only marks the very first account (legacy/initial fallback).
+        // A user's explicit "make default" is personal and never touches other accounts.
+        const shouldDefault = store.accounts().filter((account) => !account.archived).length === 0;
         const account: AssetAccount = {
           id: crypto.randomUUID(),
           name,
@@ -2211,10 +2228,8 @@ export const ExpenseStore = signalStore(
           createdByRole: actor.role,
         };
 
-        const accounts = store.accounts().map((existing) =>
-          shouldDefault ? { ...existing, isDefault: false, updatedAt: now } : existing
-        );
-        patchState(store, { accounts: [account, ...accounts] });
+        patchState(store, { accounts: [account, ...store.accounts()] });
+        if (input.isDefault) await setPersonalDefault(account.id);
         await markLocalChangeAndPersist();
       },
 
@@ -2232,23 +2247,25 @@ export const ExpenseStore = signalStore(
           throw new Error('Account name is required.');
         }
 
-        const accounts = store.accounts().map((account) => {
-          if (account.id === accountId) {
-            return {
-              ...account,
-              ...input,
-              name,
-              isDefault: requestedDefault ? true : input.isDefault ?? account.isDefault,
-              updatedAt: now,
-              updatedByEmail: actor.email,
-              updatedByRole: actor.role,
-            };
-          }
-
-          return requestedDefault ? { ...account, isDefault: false, updatedAt: now } : account;
-        });
+        // The shared isDefault flag is never edited here: "default" is personal (per member).
+        const { isDefault: _ignoredDefault, ...sharedInput } = input;
+        const accounts = store.accounts().map((account) =>
+          account.id === accountId
+            ? {
+                ...account,
+                ...sharedInput,
+                name,
+                updatedAt: now,
+                updatedByEmail: actor.email,
+                updatedByRole: actor.role,
+              }
+            : account
+        );
 
         patchState(store, { accounts });
+        if (requestedDefault) {
+          await setPersonalDefault(accountId);
+        }
         await markLocalChangeAndPersist();
       },
 
@@ -2258,16 +2275,18 @@ export const ExpenseStore = signalStore(
           throw new Error('Account was not found.');
         }
 
-        const prevDefaultId = store.accounts().find(a => a.isDefault && a.id !== accountId)?.id;
-        const now = new Date().toISOString();
-        patchState(store, {
-          accounts: store.accounts().map((account) => ({
-            ...account,
-            isDefault: account.id === accountId,
-            updatedAt: account.id === accountId || account.isDefault ? now : account.updatedAt,
-          })),
-        });
-        await markLocalChangeAndPersist();
+        // Per member: no shared account/ledger write, so a partner's default is untouched.
+        await setPersonalDefault(accountId);
+      },
+
+      /** Loads this member's own default account id (call after sign-in / on load). */
+      async loadPersonalDefaultAccount(): Promise<void> {
+        const key = personalDefaultKey();
+        if (!key) return;
+        try {
+          const saved = await storageService.get(key);
+          patchState(store, { defaultAccountId: saved || null });
+        } catch { /* keep current value */ }
       },
 
       async adjustAccountBalance(input: AdjustAccountBalanceInput): Promise<void> {
@@ -2406,8 +2425,7 @@ export const ExpenseStore = signalStore(
         if (!pending) return;
 
         const now = new Date().toISOString();
-        const defaultAccount = store.accounts().find((a) => a.isDefault && !a.archived)
-          ?? store.accounts().find((a) => !a.archived);
+        const defaultAccount = store.defaultAccount() ?? undefined;
 
         let nextDebts = store.debts();
         let nextAccounts = store.accounts();
@@ -3214,6 +3232,7 @@ export const ExpenseStore = signalStore(
       async loadFromDrive(): Promise<void> {
         if (isDevMode()) { console.log('[ExpenseStore] loadFromDrive — start'); }
         patchState(store, { syncStatus: 'syncing' });
+        await methods.loadPersonalDefaultAccount();
 
         const mode = backupModeService.getMode();
         if (isDevMode()) { console.log('[ExpenseStore] loadFromDrive — mode:', mode); }
