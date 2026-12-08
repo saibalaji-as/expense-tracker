@@ -738,3 +738,61 @@ describe('SettingsComponent — Task 9.6: formatTime helper method', () => {
     );
   });
 });
+
+
+// ─── S-08 / D-17: "daily reminder is off" hint ───────────────────────────────
+//
+// Hourly nudges were removed, so a user who turned "Enable reminders" on but left the
+// daily reminder off would hear nothing. One line above the daily-reminder toggle
+// points them to it. Shown only in that state, on web and Android.
+
+describe('SettingsComponent — S-08: daily reminder off hint', () => {
+  const source = readSettingsComponentSource();
+
+  /** Mirrors SettingsComponent.showDailyReminderOffHint. */
+  const showHint = (remindersEnabled: boolean, dailyReminderEnabled: boolean) =>
+    remindersEnabled && !dailyReminderEnabled;
+
+  it('shows only when reminders are on and the daily reminder is off', () => {
+    expect(showHint(true, false)).toBe(true);
+    expect(showHint(true, true)).toBe(false);
+    expect(showHint(false, false)).toBe(false);
+    expect(showHint(false, true)).toBe(false);
+  });
+
+  it('the component computes it from notificationService.isEnabled() and the saved prefs', () => {
+    expect(source).toContain('showDailyReminderOffHint = computed(');
+    expect(source).toContain(
+      'this.notificationService.isEnabled() && !this.notificationPrefs().dailyReminderEnabled',
+    );
+  });
+
+  it('the template renders it through the translate pipe, above the daily-reminder toggle', () => {
+    const hint = source.indexOf("@if (showDailyReminderOffHint())");
+    const toggle = source.indexOf('<!-- Daily Reminder Toggle -->');
+    expect(hint).toBeGreaterThan(-1);
+    expect(toggle).toBeGreaterThan(-1);
+    expect(hint).toBeLessThan(toggle);
+    expect(source).toContain("'settings.local.dailyReminderOffHint' | translate");
+  });
+
+  it('is not limited to native: the template does not check the platform around it', () => {
+    const block = source.slice(source.indexOf('<!-- Reminders are on but the daily reminder is off'), source.indexOf('<!-- Daily Reminder Toggle -->'));
+    expect(block).not.toMatch(/isNative|Capacitor|platform/i);
+  });
+
+  it.each(['en', 'hi', 'ta'])('%s.json has the hint text', (lang) => {
+    const file = resolve(__dirname, `../../../assets/i18n/${lang}.json`);
+    const strings = JSON.parse(readFileSync(file, 'utf-8')) as Record<string, string>;
+    expect(typeof strings['settings.local.dailyReminderOffHint']).toBe('string');
+    expect(strings['settings.local.dailyReminderOffHint'].length).toBeGreaterThan(10);
+  });
+
+  it('the English text is the approved D-17 wording', () => {
+    const file = resolve(__dirname, '../../../assets/i18n/en.json');
+    const strings = JSON.parse(readFileSync(file, 'utf-8')) as Record<string, string>;
+    expect(strings['settings.local.dailyReminderOffHint']).toBe(
+      'Daily reminder is off. Turn it on below to get a nudge each day.',
+    );
+  });
+});

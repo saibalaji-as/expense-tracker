@@ -544,6 +544,7 @@
   "settings.import.placeholder": "Spreadsheet ID-யை இங்கே ஒட்டுங்கள்",
   "settings.local.dailyReminder": "தினசரி நினைவூட்டல்",
   "settings.local.dailyReminderHint": "ஒவ்வொரு நாளும் செலவு பதிவு செய்ய நினைவூட்டல் பெறுங்கள்",
+  "settings.local.dailyReminderOffHint": "தினசரி நினைவூட்டல் அணைக்கப்பட்டுள்ளது. தினமும் நினைவூட்டல் பெற கீழே இயக்கவும்.",
   "settings.local.budgetWarnings": "பட்ஜெட் எச்சரிக்கைகள்",
   "settings.local.budgetWarningsHint": "வகை வரம்பின் 80% மீறும்போது எச்சரிக்கை",
   "settings.local.salaryReminder": "சம்பள நினைவூட்டல்",
