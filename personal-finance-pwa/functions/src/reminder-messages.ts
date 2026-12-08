@@ -14,8 +14,9 @@ const HOURLY_REMINDER_TIPS = [
   'A clean expense log is a quiet win for future you.',
 ];
 
-export function getHourlyReminderMessage(slotKey: string): ReminderMessage {
-  const tip = HOURLY_REMINDER_TIPS[stableIndex(slotKey, HOURLY_REMINDER_TIPS.length)];
+/** Picks a stable tip for a key (the device's local date), so a day's message is deterministic. */
+export function getDailyReminderMessage(dateKey: string): ReminderMessage {
+  const tip = HOURLY_REMINDER_TIPS[stableIndex(dateKey, HOURLY_REMINDER_TIPS.length)];
   return {
     title: 'Spenza money tip',
     body: `${tip} Add your latest expenses now.`,

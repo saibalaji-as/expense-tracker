@@ -1,80 +1,166 @@
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import { logger } from 'firebase-functions';
+import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
+import type { QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
-import { getHourlyReminderMessage } from './reminder-messages';
-import { getDailyReminderSlot, getReminderSlot, resolveTimezone } from './scheduler-utils';
+import type { Message } from 'firebase-admin/messaging';
+import { getDailyReminderMessage } from './reminder-messages';
+import { isValidReminderTime, localDateKey, nextLocalOccurrence, resolveTimezone } from './scheduler-utils';
+import { runDatetimePart } from './send-due-reminders';
+import {
+  PAGE_SIZE,
+  isLostClaim,
+  isStaleTokenError,
+  newTickSummary,
+  type TickDeps,
+  type TickSummary,
+} from './reminder-types';
 
-// Runs every minute so per-user reminder minutes are respected even when app is closed.
-export const sendReminders = onSchedule('every 1 minutes', async () => {
-  const db = getFirestore();
-  const messaging = getMessaging();
+/**
+ * The one reminder scheduler (S-08). Replaces `sendReminders` + `sendDueReminders`.
+ *
+ * Daily part: web devices with the daily reminder on carry `nextReminderAt` (the
+ * next UTC instant their local clock hits their chosen time). Each run reads ONLY
+ * devices due now, so a free user costs about one read a day instead of 1,440.
+ *
+ * Datetime part: user-created date/time reminders (see send-due-reminders.ts).
+ *
+ * Daily delivery is at-most-once: the claim write (which moves `nextReminderAt`
+ * forward) happens before the push, and carries a `lastUpdateTime` precondition
+ * from the query snapshot, so no re-read is needed and two overlapping runs send
+ * one push. A missed nudge is minor; a duplicate is annoying.
+ *
+ * Android never gets a server push for the daily reminder: it uses a local
+ * notification, and `registerToken` clears `nextReminderAt` for native devices.
+ */
 
-  const utcNow = new Date();
+/** A doc more than this late is not pushed; its due time just moves forward. */
+const MAX_LATE_MS = 60 * 60_000;
+/** Consecutive days of non-stale FCM errors before the due time is cleared. */
+const MAX_FAIL_DAYS = 7;
 
-  const usersSnapshot = await db
-    .collection('users')
-    .where('enabled', '==', true)
-    .get();
+type ClaimKind = 'send' | 'move' | 'clear';
 
-  console.log(`sendReminders: found ${usersSnapshot.size} enabled users`);
+interface Claim {
+  doc: QueryDocumentSnapshot;
+  kind: ClaimKind;
+  fields: Record<string, unknown>;
+  /** Set only for kind 'send'. */
+  token?: string;
+  localDate?: string;
+}
 
-  let sentCount = 0;
-  let skippedCount = 0;
-  let errorCount = 0;
-  let tokenRemovedCount = 0;
+function dueMillis(value: unknown): number {
+  const toMillis = (value as { toMillis?: () => number } | null)?.toMillis;
+  return typeof toMillis === 'function' ? (value as { toMillis: () => number }).toMillis() : NaN;
+}
 
-  for (const doc of usersSnapshot.docs) {
-    const data = doc.data();
-    const userId = doc.id;
-    const { fcmToken, timezone, dailyReminderEnabled, reminderHour, reminderMinute } = data;
+/** Decide what happens to one due device doc. Pure: no I/O. */
+function planDoc(doc: QueryDocumentSnapshot, nowMs: number, sentTokens: Set<string>): Claim {
+  const data = doc.data();
+  const clear = (): Claim => ({ doc, kind: 'clear', fields: { nextReminderAt: FieldValue.delete() } });
 
-    const resolvedTz = resolveTimezone(timezone);
+  // Only web devices with the daily reminder on are ever pushed.
+  if (data.platform !== 'web' || data.dailyReminderEnabled !== true) return clear();
 
-    const reminderSlot = dailyReminderEnabled === true
-      ? getDailyReminderSlot(utcNow, resolvedTz, reminderHour, reminderMinute)
-      : getReminderSlot(utcNow, resolvedTz);
+  const { reminderHour, reminderMinute } = data;
+  const token = typeof data.fcmToken === 'string' ? data.fcmToken : '';
+  const dueMs = dueMillis(data.nextReminderAt);
+  if (!isValidReminderTime(reminderHour, reminderMinute) || !token || Number.isNaN(dueMs)) {
+    return clear();
+  }
 
-    if (!reminderSlot) {
-      skippedCount++;
-      continue;
-    }
+  const tz = resolveTimezone(data.timezone);
+  const occurrenceDate = localDateKey(dueMs, tz);
+  const lastSent = typeof data.lastSentLocalDate === 'string' ? data.lastSentLocalDate : undefined;
+  const moveTo = (afterLocalDate?: string): Record<string, unknown> => ({
+    nextReminderAt: Timestamp.fromMillis(
+      nextLocalOccurrence(nowMs, tz, reminderHour, reminderMinute as number, afterLocalDate),
+    ),
+  });
 
-    const userRef = db.collection('users').doc(userId);
-    let claimedSlot = false;
+  // Overdue (outage, long backlog): skip this occurrence, don't send a stale nudge.
+  if (nowMs - dueMs > MAX_LATE_MS) {
+    return { doc, kind: 'move', fields: moveTo(lastSent) };
+  }
+  // Already sent for this local day (e.g. the time was re-registered): no second push.
+  if (lastSent === occurrenceDate) {
+    return { doc, kind: 'move', fields: moveTo(occurrenceDate) };
+  }
 
-    await db.runTransaction(async (transaction) => {
-      const latestDoc = await transaction.get(userRef);
-      const latestData = latestDoc.data();
+  const fields: Record<string, unknown> = {
+    ...moveTo(occurrenceDate),
+    lastSentLocalDate: occurrenceDate,
+    reminderFailDays: FieldValue.delete(),
+  };
+  // Same token on two docs in one run: claim both, push once.
+  if (sentTokens.has(token)) {
+    return { doc, kind: 'move', fields };
+  }
+  sentTokens.add(token);
+  return { doc, kind: 'send', fields: { ...fields, lastReminderSentAt: FieldValue.serverTimestamp() }, token, localDate: occurrenceDate };
+}
 
-      if (!latestDoc.exists || latestData?.lastReminderSlot === reminderSlot) {
+async function runDailyPart(deps: TickDeps, summary: TickSummary): Promise<void> {
+  const { db, messaging, nowMs } = deps;
+  const now = Timestamp.fromMillis(nowMs);
+  const sentTokens = new Set<string>();
+
+  let last: QueryDocumentSnapshot | undefined;
+  for (;;) {
+    let query = db
+      .collection('users')
+      .where('enabled', '==', true)
+      .where('nextReminderAt', '<=', now)
+      .orderBy('nextReminderAt')
+      .limit(PAGE_SIZE);
+    if (last) query = query.startAfter(last);
+
+    const snap = await query.get();
+    summary.dailyRead += snap.size;
+    if (snap.empty) break;
+    last = snap.docs[snap.size - 1];
+
+    // One claim write per doc, no re-read. Moving/clearing nextReminderAt takes the
+    // doc out of this query, so nothing is read twice in a day.
+    const claims = snap.docs.map((doc) => planDoc(doc, nowMs, sentTokens));
+    const results = await Promise.allSettled(
+      claims.map((c) => c.doc.ref.update(c.fields, { lastUpdateTime: c.doc.updateTime })),
+    );
+
+    const winners: { claim: Claim; writeTime: Timestamp }[] = [];
+    results.forEach((result, i) => {
+      const claim = claims[i];
+      if (result.status === 'rejected') {
+        if (isLostClaim(result.reason)) summary.lostClaims++;
+        else summary.errors++;
         return;
       }
-
-      transaction.set(userRef, {
-        lastReminderSlot: reminderSlot,
-        lastReminderClaimedAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-      }, { merge: true });
-      claimedSlot = true;
+      if (claim.kind === 'clear') summary.dailyCleared++;
+      else if (claim.kind === 'move') summary.dailyMoved++;
+      else winners.push({ claim, writeTime: result.value.writeTime });
     });
 
-    if (!claimedSlot) {
-      console.log(`⏭️  Skipping user ${userId} (already sent for ${reminderSlot} in ${resolvedTz})`);
-      skippedCount++;
-      continue;
+    for (let start = 0; start < winners.length; start += PAGE_SIZE) {
+      await sendChunk(winners.slice(start, start + PAGE_SIZE), messaging, summary);
     }
 
-    const reminderMessage = getHourlyReminderMessage(reminderSlot);
-    const message = {
-      notification: {
-        title: reminderMessage.title,
-        body: reminderMessage.body,
-      },
-      token: fcmToken,
+    if (snap.size < PAGE_SIZE) break;
+  }
+}
+
+async function sendChunk(
+  chunk: { claim: Claim; writeTime: Timestamp }[],
+  messaging: TickDeps['messaging'],
+  summary: TickSummary,
+): Promise<void> {
+  const messages: Message[] = chunk.map(({ claim }) => {
+    const text = getDailyReminderMessage(claim.localDate as string);
+    return {
+      token: claim.token as string,
+      notification: { title: text.title, body: text.body },
       webpush: {
-        fcmOptions: {
-          link: '/daily',
-        },
+        fcmOptions: { link: '/daily' },
         notification: {
           icon: '/icons/icon-192x192.png',
           badge: '/icons/icon-96x96.png',
@@ -84,35 +170,77 @@ export const sendReminders = onSchedule('every 1 minutes', async () => {
         },
       },
     };
+  });
 
-    try {
-      await messaging.send(message);
-      await userRef.set({
-        lastReminderSentAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-      }, { merge: true });
-      console.log(`✅ Notification sent to user: ${userId}`);
-      sentCount++;
-    } catch (fcmError: any) {
-      const errorCode: string = fcmError?.code ?? '';
-
-      if (
-        errorCode === 'messaging/invalid-registration-token' ||
-        errorCode === 'messaging/registration-token-not-registered'
-      ) {
-        // Invalid token — remove the stale user record
-        console.log(`🗑️  Removing invalid token for user: ${userId} (${errorCode})`);
-        await db.collection('users').doc(userId).delete();
-        tokenRemovedCount++;
-      } else {
-        console.error(`❌ Failed to send to user ${userId}:`, errorCode, fcmError?.message);
-        errorCount++;
-      }
-    }
+  let responses;
+  try {
+    responses = (await messaging.sendEach(messages)).responses;
+  } catch (err) {
+    summary.errors += chunk.length;
+    logger.error('daily reminder sendEach failed', { err: String(err) });
+    return;
   }
 
-  console.log(
-    `sendReminders complete: ${usersSnapshot.size} users — ` +
-    `${sentCount} sent, ${skippedCount} skipped, ${errorCount} errors, ${tokenRemovedCount} tokens removed`
-  );
-});
+  const followUps: Promise<unknown>[] = [];
+  responses.forEach((response, i) => {
+    if (response.success) {
+      summary.dailySent++;
+      return;
+    }
+    summary.failed++;
+    const { claim, writeTime } = chunk[i];
+    if (isStaleTokenError(response.error?.code)) {
+      // Dead token: remove the device doc (S-08 R1), as the datetime part also does.
+      summary.pruned++;
+      followUps.push(claim.doc.ref.delete());
+      return;
+    }
+    // Other FCM error: the claim already moved the due time forward (at-most-once).
+    // Count the failed day; after MAX_FAIL_DAYS in a row stop trying this device.
+    const failDays = (Number(claim.doc.data().reminderFailDays) || 0) + 1;
+    const fields: Record<string, unknown> = { reminderFailDays: failDays };
+    if (failDays >= MAX_FAIL_DAYS) fields.nextReminderAt = FieldValue.delete();
+    followUps.push(
+      claim.doc.ref.update(fields, { lastUpdateTime: writeTime }).catch(() => {
+        summary.errors++;
+      }),
+    );
+  });
+  await Promise.allSettled(followUps);
+}
+
+/**
+ * One scheduler tick: the daily part and the datetime part run independently, so
+ * one failing never stops the other. Returns counts; the caller logs one line.
+ */
+export async function runReminderTick(deps: TickDeps): Promise<TickSummary> {
+  const summary = newTickSummary();
+  const started = Date.now();
+  try {
+    await runDailyPart(deps, summary);
+  } catch (err) {
+    summary.errors++;
+    logger.error('daily reminder part failed', { err: String(err) });
+  }
+  try {
+    await runDatetimePart(deps, summary);
+  } catch (err) {
+    summary.errors++;
+    logger.error('datetime reminder part failed', { err: String(err) });
+  }
+  summary.ms = Date.now() - started;
+  return summary;
+}
+
+// Runs every minute so per-user reminder minutes are respected even when the app is closed.
+export const sendScheduledReminders = onSchedule(
+  { schedule: 'every 1 minutes', timeoutSeconds: 300 },
+  async () => {
+    const summary = await runReminderTick({
+      db: getFirestore(),
+      messaging: getMessaging(),
+      nowMs: Date.now(),
+    });
+    logger.info('reminder-tick', { ...summary });
+  },
+);
