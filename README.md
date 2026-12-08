@@ -253,7 +253,7 @@ firebase deploy --only functions
 **Deploy specific functions only.** Target one or more functions by name (comma-separated) instead of redeploying all of them.
 
 ```bash
-firebase deploy --only functions:sendDueReminders,functions:registerToken
+firebase deploy --only functions:sendScheduledReminders,functions:registerToken
 ```
 
 **Deploy only Hosting.** Publishes the built web app (`dist/personal-finance-pwa/browser`) without touching functions. Build with the production config first.
@@ -277,7 +277,7 @@ firebase deploy --only firestore:indexes
 **Combined rules + indexes + functions deploy.** Deploy backend pieces together (indexes build before the dependent function query runs).
 
 ```bash
-firebase deploy --only functions:sendDueReminders,functions:registerToken,firestore:indexes,firestore:rules
+firebase deploy --only functions:sendScheduledReminders,functions:registerToken,firestore:indexes,firestore:rules
 ```
 
 ### Delete a deployed function

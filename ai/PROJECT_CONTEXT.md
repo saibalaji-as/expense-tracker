@@ -61,10 +61,10 @@
   - `appName`: `Spenza`.
   - `webDir`: `dist/personal-finance-pwa/browser`.
   - Firebase Functions base URL comes from `environment.firebaseFunctionsUrl`; native widget voice still points to `WidgetExpenseConstants.FUNCTIONS_BASE_URL` on Netlify.
-- Firebase `sendReminders` / `sendDueReminders` scheduled functions:
-  - Run every minute via Firebase scheduler.
-  - For users with daily reminder preferences synced to FCM, push reminders fire at the selected local hour/minute.
-  - Older push-only registrations without daily reminder preferences keep the legacy hourly slots: local 08:00-22:00 exactly at minute `00`.
+- Firebase `sendScheduledReminders` (one scheduled function; replaced `sendReminders` + `sendDueReminders` in S-08):
+  - Runs every minute. Daily part reads ONLY web devices whose `nextReminderAt` (next UTC instant of the device's local reminder time) is due; datetime part delivers `users/{uid}/reminders`.
+  - Android never gets a server push for the daily reminder: it uses a local notification (`on:{hour,minute}` + `allowWhileIdle`, re-armed on app start and resume). `registerToken` deletes `nextReminderAt` for native devices.
+  - Hourly slots (08:00-22:00) were removed (D-16); only devices with the daily reminder on are pushed.
 
 ## Runtime Configuration
 - Web OAuth client ID is currently injected in `src/index.html` through `window.__GOOGLE_CLIENT_ID__`.
@@ -321,8 +321,9 @@
   - `LocalNotificationService` initializes through `APP_INITIALIZER` (checks permission, never requests on startup).
   - Schedules daily reminder, monthly nudge (next 28th at 09:00), immediate budget warnings (1 h dedupe), credit-card utilization alerts (30%/80%, 6 h dedupe), credit-card bill/due ladder, and salary fallback reminder (20:00 on `salaryDay`, 5-day grace).
 - Notification preferences stored under `notification_preferences` (`DEFAULT_NOTIFICATION_PREFERENCES`).
-- Firebase reminder schedulers (`sendReminders`, `sendDueReminders`):
-  - Run every minute; transactional slot claim prevents duplicate sends; dead/unregistered FCM tokens are pruned.
+- Firebase reminder scheduler (`sendScheduledReminders`):
+  - Runs every minute. The claim is one write with a `lastUpdateTime` precondition (no re-read), so overlapping runs send one push; daily delivery is at-most-once (one push per local day). Dead FCM tokens are pruned (doc deleted).
+  - Cost rule: a free user must not add Firestore reads. A doc leaves the daily query after each run (due time moved forward or cleared), so each device is read about once a day. Never add a scan of all users.
 
 ## AI And Receipt Extraction
 - AI settings:

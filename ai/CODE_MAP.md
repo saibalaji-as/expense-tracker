@@ -323,7 +323,8 @@ All HTTPS endpoints are `onRequest` (**not** callable), `invoker: 'public'`, wit
 | Webhook | `razorpay-webhook.ts` | `razorpayWebhook` (rawBody signature; skips downgrade when `razorpaySubscriptionId` differs), `webhookHealthCheck` |
 | Handoff | `subscription-handoff.ts` | `createSubscriptionHandoff` (5-min code), `redeemSubscriptionHandoff` (60 s re-redeem window → custom token) |
 | FCM | `fcm.ts` | `registerToken`, `unregisterToken` (`ownerUid` ownership check) |
-| Schedulers | `send-reminders.ts`, `send-due-reminders.ts` | `sendReminders`, `sendDueReminders` — both `every 1 minutes`; transactional slot claim prevents double-send; dead tokens pruned |
+| Scheduler | `send-reminders.ts` (`runReminderTick`, daily part), `send-due-reminders.ts` (`runDatetimePart`), `reminder-types.ts` | `sendScheduledReminders` — `every 1 minutes`; daily part queries only web docs with `nextReminderAt <= now` (paged 500); claim = one `update` with `lastUpdateTime` precondition, no re-read; dead tokens pruned. Tests: `send-reminders.test.ts`, `send-reminders.reads.test.ts` (10,000-device read budget) |
+| Backfill | `scripts/backfill-next-reminder.ts` | One-time, dry run by default (`--apply` writes): sets `nextReminderAt` on existing web devices with daily reminder on |
 | Family | `family.ts` | `createFamily` (**Pro-gated**, idempotent), `createFamilyInvite` (24 h, 8-char code), `dissolveFamily`, `leaveFamily`, `redeemFamilyInvite` |
 | Family ledger | `family-ledger.ts` | `commitFamilyLedger` — the native widget write path; one transaction, reads-before-writes, idempotent by ledger doc id |
 | Ledger push | `ledger-push.ts` | `notifyPartnerLedgerWrite` — Firestore trigger → data FCM to the partner's native devices; `FRESH_DAYS=7`, `MAX_DATA_BYTES=3500` |
@@ -357,7 +358,7 @@ Default **deny** at `match /{document=**}`. Helpers: `isFamilyMember`, `isCircle
 | `googleTokens/{uid}` | **denied** | **denied** (holds refresh tokens) |
 | `mcpClients/{id}`, `mcpAuthRequests/{id}`, `mcpAuthCodes/{id}`, `mcpTokens/{id}`, `mcpGrants/{uid}` | **denied** | **denied** (MCP OAuth/tokens) |
 
-Indexes (`firestore.indexes.json`): collection-group `reminders(type,status,notifiedAt,remindAt)` for `sendDueReminders`; `users(ownerUid,platform)` for token lookups.
+Indexes (`firestore.indexes.json`): collection-group `reminders(type,status,notifiedAt,remindAt)` for the datetime part; `users(ownerUid,platform)` for token lookups; `users(enabled,nextReminderAt)` for the daily part (must be READY before the scheduler deploys).
 
 ---
 
@@ -456,7 +457,8 @@ Utilities: `.glass-card` (the standard surface), `.gradient-primary`, `.gradient
 | Notification defaults (21:00, warnings on) | `core/models/notification-preferences.model.ts` (`DEFAULT_NOTIFICATION_PREFERENCES`) |
 | Salary reminder grace (5 d) / hour (20:00) | `core/utils/salary-reminder.ts` (`buildSalaryReminderPlan`) |
 | Budget alert dedupe (1 h) / card dedupe (6 h) | `core/services/local-notification.service.ts` (`recentBudgetAlerts` / `recentUtilizationAlerts`) |
-| Push reminder slots (08:00–22:00) | `functions/src/scheduler-utils.ts` (`getReminderSlot`) |
+| Next daily push time (DST-safe), max lateness 60 min, 7-day failure cap | `functions/src/scheduler-utils.ts` (`nextLocalOccurrence`), `functions/src/send-reminders.ts` (`MAX_LATE_MS`, `MAX_FAIL_DAYS`) |
+| Android daily reminder schedule / re-arm on start and resume | `core/services/local-notification.service.ts` (`scheduleDailyReminder`, `ensureDailyReminderScheduled`), `app.ts` (`resumeHandler`) |
 | Pricing copy (₹499 / ₹3,999) | `features/settings/settings.component.ts` template + `features/subscribe/subscribe.component.ts` (`PRICING_PLANS`) |
 | What Pro unlocks | see §12 |
 | Theme palettes / styles | `core/services/theme.service.ts` + `features/settings/settings.component.ts` (`paletteOptions`, `styleOptions`) + `src/styles.css` |
