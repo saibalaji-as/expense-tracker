@@ -3,6 +3,7 @@ import {
   Component,
   OnInit,
   OnDestroy,
+  computed,
   inject,
   signal, isDevMode } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -1029,6 +1030,13 @@ interface BeforeInstallPromptEvent extends Event {
             </div>
           }
 
+          <!-- Reminders are on but the daily reminder is off: point to it (S-08, D-17). -->
+          @if (showDailyReminderOffHint()) {
+            <p class="mb-3 text-xs text-muted-foreground" data-testid="daily-reminder-off-hint">
+              {{ 'settings.local.dailyReminderOffHint' | translate }}
+            </p>
+          }
+
           <!-- Daily Reminder Toggle -->
           <div class="flex items-center justify-between">
             <div>
@@ -1659,6 +1667,14 @@ export class SettingsComponent implements OnInit, OnDestroy {
 
   // ─── Local Notification Preferences ──────────────────────────────────────────
   readonly notificationPrefs = signal<NotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
+  /**
+   * "Enable reminders" is on but the daily reminder is off. Hourly nudges no longer
+   * exist (S-08, D-16), so without this line a user who switched reminders on would
+   * hear nothing and not know why.
+   */
+  readonly showDailyReminderOffHint = computed(
+    () => this.notificationService.isEnabled() && !this.notificationPrefs().dailyReminderEnabled,
+  );
 
   // ─── Task 12.4: PWA install prompt ───────────────────────────────────────────
   readonly deferredPrompt = signal<BeforeInstallPromptEvent | null>(null);

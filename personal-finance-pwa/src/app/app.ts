@@ -12,6 +12,7 @@ import { SubscriptionService } from './core/services/subscription.service';
 import { FamilySyncService } from './core/services/family-sync.service';
 import { DriveApiError, DriveParseError } from './core/services/google-drive.service';
 import { SyncDiagnosticsService } from './core/services/sync-diagnostics.service';
+import { LocalNotificationService } from './core/services/local-notification.service';
 import { shouldRedirectToIncomeSetup } from './core/guards/setup-income-gate';
 import { Capacitor } from '@capacitor/core';
 
@@ -34,6 +35,7 @@ export class App implements OnInit, OnDestroy {
   private readonly subscriptionService = inject(SubscriptionService);
   private readonly familySyncService = inject(FamilySyncService);
   private readonly syncDiagnostics = inject(SyncDiagnosticsService);
+  private readonly localNotificationService = inject(LocalNotificationService);
   private readonly router = inject(Router);
 
   readonly isLoading = signal(true);
@@ -483,6 +485,9 @@ export class App implements OnInit, OnDestroy {
       void this.expenseStore.flushPendingWidgetExpenses();
       void this.refreshBackupIfChanged();
       this.tryStartFamilySync();
+      // Keep the native daily reminder armed (S-08): Android no longer gets a server
+      // push for it, so re-arm from the saved preferences on every foreground. No-op on web.
+      void this.localNotificationService.ensureDailyReminderScheduled();
       // Proactively renew a stale Google access token with no UI while the app is
       // foregrounded, so it does not expire mid-session and force a sign-in prompt
       // on the next Drive action. getTokenSilent() is a no-op when the cached token

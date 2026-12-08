@@ -544,6 +544,7 @@
   "settings.import.placeholder": "Paste spreadsheet ID here",
   "settings.local.dailyReminder": "Daily Reminder",
   "settings.local.dailyReminderHint": "Get reminded to log expenses every day",
+  "settings.local.dailyReminderOffHint": "Daily reminder is off. Turn it on below to get a nudge each day.",
   "settings.local.budgetWarnings": "Budget Warnings",
   "settings.local.budgetWarningsHint": "Alert when spending exceeds 80% of category limit",
   "settings.local.salaryReminder": "Salary reminder",

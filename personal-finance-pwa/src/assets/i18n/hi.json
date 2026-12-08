@@ -544,6 +544,7 @@
   "settings.import.placeholder": "Spreadsheet ID यहां पेस्ट करें",
   "settings.local.dailyReminder": "दैनिक रिमाइंडर",
   "settings.local.dailyReminderHint": "हर दिन खर्च दर्ज करने की याद दिलाएं",
+  "settings.local.dailyReminderOffHint": "दैनिक रिमाइंडर बंद है। रोज़ याद दिलाने के लिए इसे नीचे चालू करें।",
   "settings.local.budgetWarnings": "बजट चेतावनी",
   "settings.local.budgetWarningsHint": "श्रेणी सीमा के 80% से अधिक खर्च पर अलर्ट",
   "settings.local.salaryReminder": "वेतन रिमाइंडर",

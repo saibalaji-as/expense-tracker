@@ -16,6 +16,9 @@ import {
   SALARY_REMINDER_NOTIFICATION_ID,
 } from '../utils/salary-reminder';
 
+/** Native notification id of the daily expense reminder. */
+const DAILY_REMINDER_NOTIFICATION_ID = 1;
+
 /**
  * LocalNotificationService
  * 
@@ -193,30 +196,27 @@ export class LocalNotificationService {
   async scheduleDailyReminder(hour: number, minute: number): Promise<void> {
     try {
       if (this.isNativePlatform) {
-        // Calculate the next occurrence of the specified time
-        const now = new Date();
-        const scheduledTime = new Date();
-        scheduledTime.setHours(hour, minute, 0, 0);
-        
-        // If the time has already passed today, schedule for tomorrow
-        if (scheduledTime <= now) {
-          scheduledTime.setDate(scheduledTime.getDate() + 1);
-        }
-        
-        if (isDevMode()) { console.log(`[LocalNotificationService] Scheduling daily reminder for ${scheduledTime.toLocaleString()}`); }
-        const content = getDailyReminderContent(scheduledTime);
-        
-        // Native platform: use Capacitor plugin with specific date/time
+        if (isDevMode()) { console.log(`[LocalNotificationService] Scheduling daily reminder for ${hour}:${String(minute).padStart(2, '0')}`); }
+        const content = getDailyReminderContent(new Date());
+
+        // Replace any earlier schedule under this id. Older app versions armed it with
+        // `at` + `repeats`, which the Android plugin turns into a repeating alarm whose
+        // interval is (first fire time - scheduling time), i.e. not daily. Cancelling
+        // first guarantees only the daily form below is left (S-08).
+        await LocalNotifications.cancel({ notifications: [{ id: DAILY_REMINDER_NOTIFICATION_ID }] });
+
+        // Native platform: `on: {hour, minute}` repeats every day at that wall-clock
+        // time, and the plugin arms it with setExactAndAllowWhileIdle, so it fires with
+        // the app closed and survives reboot. The server no longer pushes this reminder
+        // to Android, so this local alarm is the only one.
         await LocalNotifications.schedule({
           notifications: [
             {
-              id: 1, // Using numeric ID for native platforms
+              id: DAILY_REMINDER_NOTIFICATION_ID,
               title: content.title,
               body: content.body,
               schedule: {
-                at: scheduledTime,
-                repeats: true,
-                every: 'day',
+                on: { hour, minute },
                 allowWhileIdle: true // Allow notification even in Doze mode
               },
               channelId: 'expense-reminders', // Use high-priority channel
@@ -242,6 +242,35 @@ export class LocalNotificationService {
     } catch (error) {
       console.error('[LocalNotificationService] Failed to schedule daily reminder:', error);
       // Don't throw - allow app to continue
+    }
+  }
+
+  /**
+   * Make the native daily reminder match the saved preferences (S-08).
+   *
+   * Runs on every app start and every return to the foreground, not only when the
+   * Settings screen opens: Android users no longer get a server push for this
+   * reminder, so the local alarm must always be armed. Re-arming is also what keeps it
+   * alive after an app update, a reboot the alarm did not survive, or Doze delaying
+   * the plugin's re-arm after a fire.
+   *
+   * - permission granted and daily reminder on: schedule it
+   * - otherwise: cancel it
+   * Native only. On web the server pushes the daily reminder to the browser.
+   */
+  async ensureDailyReminderScheduled(): Promise<void> {
+    if (!this.isNativePlatform) return;
+    try {
+      const prefs = await this.storageService.getNotificationPreferences();
+      const permission = await this.checkPermissionStatus();
+      if (permission === 'granted' && prefs.dailyReminderEnabled) {
+        await this.scheduleDailyReminder(prefs.reminderHour, prefs.reminderMinute);
+      } else {
+        await this.cancelDailyReminder();
+      }
+    } catch (error) {
+      // Never block startup or resume on a notification problem.
+      console.error('[LocalNotificationService] Failed to ensure daily reminder:', error);
     }
   }
 
@@ -308,7 +337,7 @@ export class LocalNotificationService {
       if (this.isNativePlatform) {
         // Native platform: cancel notification by ID using Capacitor plugin
         await LocalNotifications.cancel({
-          notifications: [{ id: 1 }] // ID 1 is used for daily reminder
+          notifications: [{ id: DAILY_REMINDER_NOTIFICATION_ID }]
         });
         if (isDevMode()) { console.log('[LocalNotificationService] Daily reminder cancelled'); }
       } else {
@@ -882,6 +911,10 @@ export class LocalNotificationService {
       } catch (error) {
         console.error('[LocalNotificationService] Failed to subscribe to card utilization events:', error);
       }
+
+      // Step 5: Arm the native daily reminder from the saved preferences (S-08).
+      // Fire-and-forget; ensureDailyReminderScheduled() handles its own errors.
+      void this.ensureDailyReminderScheduled();
 
       if (isDevMode()) { console.log('[LocalNotificationService] Initialization complete'); }
     } catch (error) {

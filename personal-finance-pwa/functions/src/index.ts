@@ -2,8 +2,7 @@ import * as admin from 'firebase-admin';
 import { createRazorpaySubscription, verifyRazorpayPayment, restoreRazorpaySubscription, cancelRazorpaySubscription } from './razorpay';
 import { razorpayWebhook, webhookHealthCheck } from './razorpay-webhook';
 import { createSubscriptionHandoff, redeemSubscriptionHandoff } from './subscription-handoff';
-import { sendReminders } from './send-reminders';
-import { sendDueReminders } from './send-due-reminders';
+import { sendScheduledReminders } from './send-reminders';
 import { registerToken, unregisterToken } from './fcm';
 import { extractReceipt } from './ai-receipt';
 import { generateInsights } from './ai-insights';
@@ -30,8 +29,7 @@ export {
   webhookHealthCheck,
   createSubscriptionHandoff,
   redeemSubscriptionHandoff,
-  sendReminders,
-  sendDueReminders,
+  sendScheduledReminders,
   registerToken,
   unregisterToken,
   extractReceipt,

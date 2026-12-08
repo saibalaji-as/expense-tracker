@@ -904,7 +904,7 @@ Node 22, in `personal-finance-pwa/functions/`. Thirty-two exports. Every HTTPS e
 | **Handoff** | `createSubscriptionHandoff`, `redeemSubscriptionHandoff` |
 | **Family** | `createFamily` (Pro), `createFamilyInvite`, `redeemFamilyInvite`, `leaveFamily`, `dissolveFamily`, `commitFamilyLedger` |
 | **Circles** | `createCircle`, `createCircleInvite`, `previewCircleInvite`, `redeemCircleInvite`, `updateCircle`, `settleCircle`, `deleteCircle` |
-| **Push** | `registerToken`, `unregisterToken`, `sendReminders` (every minute), `sendDueReminders` (every minute), `notifyPartnerLedgerWrite` (Firestore trigger) |
+| **Push** | `registerToken`, `unregisterToken`, `sendScheduledReminders` (every minute; daily + date/time reminders), `notifyPartnerLedgerWrite` (Firestore trigger) |
 | **Google tokens** | `exchangeGoogleAuthCode`, `getGoogleAccessToken` |
 | **AI** | `extractReceipt`, `generateInsights`, `parseVoiceExpense`, `parseVoiceReminder` |
 
