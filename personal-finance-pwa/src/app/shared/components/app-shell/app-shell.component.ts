@@ -16,12 +16,14 @@ import {
   Inbox,
   Users,
   Plus,
+  Calculator,
 } from 'lucide-angular';
 import { Preferences } from '@capacitor/preferences';
 import { PENDING_CIRCLE_JOIN_KEY } from '../../../core/models/circle.model';
 import { SpenzaLogoComponent } from '../spenza-logo/spenza-logo.component';
 import { CreditCardPickerComponent } from '../credit-card-picker/credit-card-picker.component';
 import { CardStatementPromptComponent } from '../card-statement-prompt/card-statement-prompt.component';
+import { CalculatorSheetComponent } from '../calculator-sheet/calculator-sheet.component';
 import { AuthService } from '../../../core/services/auth.service';
 import { BackupModeService } from '../../../core/services/backup-mode.service';
 import { ExpenseStore, noCcAccountForExpense$ } from '../../../core/services/expense-store.service';
@@ -44,12 +46,12 @@ interface NavItem {
   selector: 'app-shell',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, RouterLinkActive, LucideAngularModule, TranslatePipe, SpenzaLogoComponent, CreditCardPickerComponent, CardStatementPromptComponent],
+  imports: [RouterLink, RouterLinkActive, LucideAngularModule, TranslatePipe, SpenzaLogoComponent, CreditCardPickerComponent, CardStatementPromptComponent, CalculatorSheetComponent],
   providers: [
     {
       provide: LUCIDE_ICONS,
       multi: true,
-      useValue: new LucideIconProvider({ CalendarDays, CalendarRange, SlidersHorizontal, WalletCards, LayoutDashboard, Settings, Bell, Inbox, Users, Plus }),
+      useValue: new LucideIconProvider({ CalendarDays, CalendarRange, SlidersHorizontal, WalletCards, LayoutDashboard, Settings, Bell, Inbox, Users, Plus, Calculator }),
     },
   ],
   styles: [`
@@ -187,6 +189,14 @@ interface NavItem {
     }
     .log-fab:active { transform: scale(0.92); }
 
+    /* Calculator button: same shape, stacked above +, quieter colours. */
+    .log-fab.calc-fab {
+      bottom: calc(164px + env(safe-area-inset-bottom, 0px));
+      color: var(--primary);
+      background: var(--background);
+      border: 1px solid color-mix(in oklab, var(--primary) 35%, var(--border));
+    }
+
     /* ══════════════════════════════════════════════════════════
        LANDSCAPE (mobile < 887px) — Gradient left side rail
     ══════════════════════════════════════════════════════════ */
@@ -234,6 +244,7 @@ interface NavItem {
       .mobile-side-rail  { display: flex; }
       .landscape-pl      { padding-left: 60px; }
       .log-fab           { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+      .log-fab.calc-fab  { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
     }
 
     @media (min-width: 887px) {
@@ -241,6 +252,7 @@ interface NavItem {
       .mobile-bottom-nav { display: none !important; }
       .mobile-side-rail  { display: none !important; }
       .landscape-pl      { padding-left: 0; }
+      .calculator-host   { display: none; }
     }
   `],
   template: `
@@ -421,7 +433,16 @@ interface NavItem {
         </nav>
 
         <!-- ══ MOBILE: floating "Log expense" (+) button ═══════════ -->
-        @if (showLogFab()) {
+        @if (showLogFab() && !calculatorOpen()) {
+          <button
+            type="button"
+            class="log-fab calc-fab focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            data-testid="calculator-fab"
+            [attr.aria-label]="'calculator.open' | translate"
+            (click)="openCalculator()"
+          >
+            <lucide-icon [img]="calculatorIcon" class="h-6 w-6" style="stroke-width: 2.25;" aria-hidden="true" />
+          </button>
           <button
             type="button"
             class="log-fab focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
@@ -431,6 +452,14 @@ interface NavItem {
           >
             <lucide-icon [img]="plusIcon" class="h-6 w-6" style="stroke-width: 2.5;" aria-hidden="true" />
           </button>
+        }
+
+        <!-- Stays mounted once opened-then-closed so the sum is not lost;
+             hidden under any modal dialog. -->
+        @if (calculatorUsed()) {
+          <div class="calculator-host" [hidden]="!calculatorOpen() || modalOpen()">
+            <app-calculator-sheet (closed)="calculatorOpen.set(false)" />
+          </div>
         }
 
       }
@@ -461,11 +490,20 @@ export class AppShellComponent {
   readonly inboxIcon = Inbox;
   readonly usersIcon = Users;
   readonly plusIcon = Plus;
+  readonly calculatorIcon = Calculator;
+
+  readonly calculatorOpen = signal(false);
+  readonly calculatorUsed = signal(false);
+
+  openCalculator(): void {
+    this.calculatorUsed.set(true);
+    this.calculatorOpen.set(true);
+  }
 
   private readonly logSheet = inject(LogExpenseSheetService);
   private readonly currentUrl = signal(this.router.url);
   /** True while any `aria-modal="true"` dialog is in the DOM (any component's). */
-  private readonly modalOpen = signal(false);
+  readonly modalOpen = signal(false);
 
   /** Mobile floating + button: see log-fab-visibility.ts for the rules. */
   showLogFab(): boolean {
